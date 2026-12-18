@@ -57,10 +57,10 @@
         <h1 id="hero-title"><span class="line"><span style="--i:0">Reads like Python.</span></span><span class="line"><span style="--i:1">Runs like C.</span></span></h1>
         <p class="lead reveal" style="--d:3">Anvil is a statically typed language that compiles to native code. Types are inferred and checked before your program runs.</p>
         <div class="actions reveal" style="--d:4">
-          <a class="btn primary" id="hero-download" href="https://github.com/Anvil-Script/anvil/releases/latest/download/anvil-linux-x86_64.tar.gz">Download for Linux<svg class="arrow-d" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M4 9l4 4 4-4"/></svg></a>
+          <a class="btn primary" id="hero-download" href="https://github.com/Anvil-Script/anvil/releases/latest/download/anvil-linux-x86_64.tar.gz"><span id="hero-download-text">Download for Linux</span><svg class="arrow-d" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M4 9l4 4 4-4"/></svg></a>
           <a class="btn" href="https://github.com/Anvil-Script/anvil/blob/main/docs/guide.md">Read the guide<svg class="arrow-r" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></a>
         </div>
-        <p class="hero-meta reveal" style="--d:5"><span>Version <span data-version>0.3.0</span></span><span>Linux x86-64</span><span>Apache 2.0</span></p>
+        <p class="hero-meta reveal" style="--d:5"><span>Version <span data-version>0.3.0</span></span><span>Linux, macOS, Windows</span><span>Apache 2.0</span></p>
       </div>
       <div class="term reveal" style="--d:2" role="img" aria-label="A terminal: anvil run shop.anvil prints 2 items, 8.33; anvil build --release shop.anvil writes the program shop; ./shop prints 2 items, 8.33.">
         <div class="term-bar"><i></i><i></i><i></i><span>~/shop</span></div>
@@ -76,8 +76,8 @@
 
   <div class="marquee" aria-hidden="true">
     <div class="marquee-track">
-      <span>Compiles to C</span><span>Types inferred</span><span>Bounds and overflow checks</span><span>C libraries with extern</span><span>Packages and lock files</span><span>Language server</span><span>Graph and code editor</span><span>Native desktop app</span><span>Apache 2.0</span>
-      <span>Compiles to C</span><span>Types inferred</span><span>Bounds and overflow checks</span><span>C libraries with extern</span><span>Packages and lock files</span><span>Language server</span><span>Graph and code editor</span><span>Native desktop app</span><span>Apache 2.0</span>
+      <span>Compiles to C</span><span>Types inferred</span><span>Bounds and overflow checks</span><span>C libraries with extern</span><span>Packages and lock files</span><span>Language server</span><span>Graph and code editor</span><span>Linux, macOS and Windows</span><span>Apache 2.0</span>
+      <span>Compiles to C</span><span>Types inferred</span><span>Bounds and overflow checks</span><span>C libraries with extern</span><span>Packages and lock files</span><span>Language server</span><span>Graph and code editor</span><span>Linux, macOS and Windows</span><span>Apache 2.0</span>
     </div>
   </div>
 
@@ -278,50 +278,90 @@ test "slugify"
     <div class="wrap">
       <div class="eyebrow reveal"><b>04</b>Download</div>
       <h2 id="download-title" class="reveal" style="--d:1">Download Anvil.</h2>
-      <p class="intro reveal" style="--d:2">Anvil runs on Linux. The download has the language, Anvil IDE and its desktop app.</p>
+      <p class="intro reveal" style="--d:2">For Linux, macOS and Windows. Each download has the language, Anvil IDE and its desktop app.</p>
 
       <div class="dl-grid">
         <article class="dl-main reveal" style="--d:3">
-          <h3>Anvil IDE for Linux</h3>
-          <p class="dl-meta"><span>Version <b data-version>0.3.0</b></span><span data-date-wrap hidden>Released <b data-date></b></span><span data-size-wrap hidden><b data-size="anvil-linux-x86_64.tar.gz"></b></span><span>x86-64</span></p>
-          <div class="dl-actions">
-            <a class="btn primary big" href="https://github.com/Anvil-Script/anvil/releases/latest/download/anvil-linux-x86_64.tar.gz">Download<svg class="arrow-d" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M4 9l4 4 4-4"/></svg></a>
-            <a class="text-link" href="https://github.com/Anvil-Script/anvil/releases/latest/download/SHA256SUMS">SHA-256 checksums</a>
-            <a class="text-link" href="https://github.com/Anvil-Script/anvil/releases">All releases</a>
+          <div class="tabs os-tabs" role="tablist" aria-label="Operating system">
+            <span class="tab-ind" aria-hidden="true"></span>
+            <button class="tab" role="tab" id="os-linux" aria-controls="dl-linux" aria-selected="true" data-os="linux">Linux</button>
+            <button class="tab" role="tab" id="os-macos" aria-controls="dl-macos" aria-selected="false" tabindex="-1" data-os="macos">macOS</button>
+            <button class="tab" role="tab" id="os-windows" aria-controls="dl-windows" aria-selected="false" tabindex="-1" data-os="windows">Windows</button>
           </div>
-          <ol class="steps" id="steps">
-            <li>
-              <h4>Install</h4>
-              <div class="cmd"><pre id="install-cmd">tar -xzf anvil-linux-x86_64.tar.gz
+
+          <div class="os-panel" role="tabpanel" id="dl-linux" aria-labelledby="os-linux">
+            <h3>Anvil IDE for Linux</h3>
+            <p class="dl-meta"><span>Version <b data-version>0.3.0</b></span><span data-size-wrap hidden><b data-size="anvil-linux-x86_64.tar.gz"></b></span><span>x86-64</span></p>
+            <div class="dl-actions">
+              <a class="btn primary big" href="https://github.com/Anvil-Script/anvil/releases/latest/download/anvil-linux-x86_64.tar.gz">Download<svg class="arrow-d" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M4 9l4 4 4-4"/></svg></a>
+              <a class="text-link" href="https://github.com/Anvil-Script/anvil/releases/latest/download/SHA256SUMS">SHA-256 checksums</a>
+              <a class="text-link" href="https://github.com/Anvil-Script/anvil/releases">All releases</a>
+            </div>
+            <ol class="steps">
+              <li>
+                <h4>Install</h4>
+                <div class="cmd"><pre id="install-linux">tar -xzf anvil-linux-x86_64.tar.gz
 cd anvil-*/
-./install.sh</pre><button type="button" class="copy" data-copy="install-cmd">Copy</button></div>
-              <p>The installer adds the <code>anvil</code> command and puts Anvil IDE in your app launcher.</p>
-            </li>
-            <li>
-              <h4>Start</h4>
-              <p>Open Anvil IDE from the app launcher, or run <code>anvil edit hello.anvil</code>. Run programs from a terminal with <code>anvil run</code>.</p>
-            </li>
-            <li>
-              <h4>Stay up to date</h4>
-              <p>Anvil IDE checks for new releases when it starts and installs them when you click Update. In a terminal, run <code>anvil upgrade</code>. Every download is checked against its SHA-256 checksum.</p>
-            </li>
-          </ol>
+./install.sh</pre><button type="button" class="copy" data-copy="install-linux">Copy</button></div>
+                <p>The installer adds the <code>anvil</code> command and puts Anvil IDE in your app launcher.</p>
+              </li>
+              <li><h4>Start</h4><p>Open Anvil IDE from the app launcher, or run <code>anvil edit hello.anvil</code>. Run programs from a terminal with <code>anvil run</code>.</p></li>
+              <li><h4>Stay up to date</h4><p>Anvil IDE checks for new releases when it starts and installs them when you click Update. In a terminal, run <code>anvil upgrade</code>.</p></li>
+            </ol>
+            <ul class="req">
+              <li><span>Needs</span><span>Node.js 20 or newer, gcc or clang</span></li>
+              <li><span>Desktop window</span><span>GTK 4 and WebKitGTK 6.0; otherwise the browser</span></li>
+              <li><span>Optional</span><span>Boehm GC</span></li>
+            </ul>
+          </div>
+
+          <div class="os-panel" role="tabpanel" id="dl-macos" aria-labelledby="os-macos" hidden>
+            <h3>Anvil IDE for macOS</h3>
+            <p class="dl-meta"><span>Version <b data-version>0.3.0</b></span><span data-size-wrap hidden><b data-size="anvil-macos-universal.dmg"></b></span><span>Apple silicon and Intel</span></p>
+            <div class="dl-actions">
+              <a class="btn primary big" href="https://github.com/Anvil-Script/anvil/releases/latest/download/anvil-macos-universal.dmg">Download<svg class="arrow-d" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M4 9l4 4 4-4"/></svg></a>
+              <a class="text-link" href="https://github.com/Anvil-Script/anvil/releases/latest/download/SHA256SUMS">SHA-256 checksums</a>
+              <a class="text-link" href="https://github.com/Anvil-Script/anvil/releases">All releases</a>
+            </div>
+            <ol class="steps">
+              <li><h4>Install</h4><p>Open the disk image and drag Anvil IDE into Applications. If macOS says it cannot check the app, open System Settings, then Privacy &amp; Security, and choose Open Anyway.</p></li>
+              <li><h4>Start</h4><p>Open Anvil IDE. The first time it builds a program, macOS offers to install the Command Line Tools, which hold the C compiler; you can also run <code>xcode-select --install</code> beforehand.</p></li>
+              <li><h4>Stay up to date</h4><p>Anvil IDE checks for new releases when it starts and replaces itself when you click Update.</p></li>
+            </ol>
+            <ul class="req">
+              <li><span>Needs</span><span>macOS 11 or later, the Command Line Tools</span></li>
+              <li><span>Included</span><span>Node.js, Boehm GC</span></li>
+            </ul>
+          </div>
+
+          <div class="os-panel" role="tabpanel" id="dl-windows" aria-labelledby="os-windows" hidden>
+            <h3>Anvil IDE for Windows</h3>
+            <p class="dl-meta"><span>Version <b data-version>0.3.0</b></span><span data-size-wrap hidden><b data-size="anvil-windows-x86_64-setup.exe"></b></span><span>x86-64</span></p>
+            <div class="dl-actions">
+              <a class="btn primary big" href="https://github.com/Anvil-Script/anvil/releases/latest/download/anvil-windows-x86_64-setup.exe">Download<svg class="arrow-d" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M4 9l4 4 4-4"/></svg></a>
+              <a class="text-link" href="https://github.com/Anvil-Script/anvil/releases/latest/download/SHA256SUMS">SHA-256 checksums</a>
+              <a class="text-link" href="https://github.com/Anvil-Script/anvil/releases">All releases</a>
+            </div>
+            <ol class="steps">
+              <li><h4>Install</h4><p>Run the installer. It installs for your account and needs no administrator rights. If Windows SmartScreen warns about an unknown publisher, choose More info, then Run anyway.</p></li>
+              <li><h4>Start</h4><p>Open Anvil IDE from the Start menu. In a new terminal, the <code>anvil</code> command works too.</p></li>
+              <li><h4>Stay up to date</h4><p>Anvil IDE checks for new releases when it starts. Click Update and it installs the new version and opens again.</p></li>
+            </ol>
+            <ul class="req">
+              <li><span>Needs</span><span>Windows 10 or 11, Microsoft Edge</span></li>
+              <li><span>Included</span><span>Node.js, a C compiler (LLVM-MinGW), Boehm GC</span></li>
+            </ul>
+          </div>
         </article>
         <div class="dl-side">
           <article class="dl-card reveal" style="--d:4">
             <h3>Language only</h3>
-            <p>The compiler, the <code>anvil</code> command, the language server and editor support, without Anvil IDE. No npm packages needed.</p>
+            <p>The compiler, the <code>anvil</code> command, the language server and editor support, without Anvil IDE. For Linux and macOS, with Node.js and a C compiler already installed.</p>
             <a class="text-link strong" href="https://github.com/Anvil-Script/anvil/releases/latest/download/anvil-lang.tar.gz">anvil-lang.tar.gz<span data-size-wrap hidden> · <span data-size="anvil-lang.tar.gz"></span></span></a>
           </article>
           <article class="dl-card reveal" style="--d:5">
-            <h3>Requirements</h3>
-            <ul class="req">
-              <li><span>Node.js</span><span>20 or newer</span></li>
-              <li><span>C compiler</span><span>gcc or clang</span></li>
-              <li><span>Desktop window</span><span>GTK 4, WebKitGTK 6.0</span></li>
-              <li><span>Optional</span><span>Boehm GC</span></li>
-            </ul>
-            <p class="small">Without GTK, Anvil IDE opens in your browser instead.</p>
+            <h3>Checked downloads</h3>
+            <p>Every file of a release is listed with its SHA-256 sum in SHA256SUMS. Anvil IDE's updater checks each download against it before installing anything.</p>
           </article>
           <article class="dl-card reveal" style="--d:6">
             <h3>From source</h3>
@@ -330,7 +370,6 @@ cd anvil &amp;&amp; npm install &amp;&amp; ./install.sh</pre><button type="butto
           </article>
         </div>
       </div>
-      <p class="os-note" id="os-note" hidden>This computer does not appear to run Linux. Windows and macOS builds are not available yet.</p>
     </div>
   </section>
 </main>

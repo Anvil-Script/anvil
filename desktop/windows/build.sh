@@ -75,6 +75,7 @@ cp "$root/desktop/THIRD-PARTY.md" "$stage/THIRD-PARTY.md"
 "$stage/node/node.exe" "$stage/anvil/tests/run.js"
 
 iscc=$(command -v iscc || command -v ISCC || echo "/c/Program Files (x86)/Inno Setup 6/ISCC.exe")
-"$iscc" /Q "/DAppVersion=$version" "/DStage=$(cygpath -w "$stage")" "/O$(cygpath -w "$out")" "$(cygpath -w "$root/desktop/windows/anvil.iss")"
+# dashes, and no Git Bash path rewriting: it would turn /D... options into paths
+MSYS2_ARG_CONV_EXCL='*' "$iscc" -Q "-DAppVersion=$version" "-DStage=$(cygpath -w "$stage")" "-O$(cygpath -w "$out")" "$(cygpath -w "$root/desktop/windows/anvil.iss")"
 rm -rf "$out/tmp"
 echo "built $out/anvil-windows-x86_64-setup.exe"

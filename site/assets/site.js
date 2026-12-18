@@ -152,12 +152,12 @@ function highlight(src) {
 }
 for (const pre of $$('pre.src')) pre.innerHTML = highlight(pre.textContent);
 
-const tablist = $('[role="tablist"]');
-if (tablist) {
+// a row of tabs: click or arrow keys, with a sliding indicator; returns select(tab)
+function setupTabs(tablist) {
   const tabs = $$('[role="tab"]', tablist);
   const ind = $('.tab-ind', tablist);
   const placeIndicator = (tab) => {
-    if (!tab.offsetWidth) return;
+    if (!ind || !tab.offsetWidth) return;
     ind.style.width = `${tab.offsetWidth}px`;
     ind.style.transform = `translateX(${tab.offsetLeft}px)`;
   };
@@ -193,8 +193,11 @@ if (tablist) {
   // the indicator needs the tab's real width, which needs the web font
   (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => placeIndicator(current()));
   addEventListener('resize', () => placeIndicator(current()));
-  if (!ind) tablist.classList.add('no-ind');
+  // a row that was hidden by the reveal animation measures 0 wide until it shows
+  new IntersectionObserver(() => placeIndicator(current())).observe(tablist);
+  return (tab) => select(tab, false);
 }
+const tabRows = new Map($$('[role="tablist"]').map((list) => [list, setupTabs(list)]));
 
 // ---- copy buttons ----
 
@@ -358,21 +361,29 @@ for (const r of RESULTS) {
 
 // ---- downloads: details of the latest release, and the next steps ----
 
+// the visitor's system picks the download tab and the hero button
+const OS_FILES = { linux: 'anvil-linux-x86_64.tar.gz', macos: 'anvil-macos-universal.dmg', windows: 'anvil-windows-x86_64-setup.exe' };
+const OS_NAMES = { linux: 'Linux', macos: 'macOS', windows: 'Windows' };
+const ua = navigator.userAgent;
+const os = /Windows/.test(ua) ? 'windows' : /Macintosh|Mac OS X/.test(ua) ? 'macos' : 'linux';
+const osTabs = $('.os-tabs');
+if (osTabs) tabRows.get(osTabs)($(`#os-${os}`));
+
 const heroDownload = $('#hero-download');
 if (heroDownload) {
+  heroDownload.href = `https://github.com/${REPO}/releases/latest/download/${OS_FILES[os]}`;
+  $('#hero-download-text').textContent = `Download for ${OS_NAMES[os]}`;
   heroDownload.addEventListener('click', () => {
     // the download starts; show how to install it
     setTimeout(() => {
-      $('#steps').scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'center' });
-      $('#steps').classList.remove('flash');
-      void $('#steps').offsetWidth;
-      $('#steps').classList.add('flash');
+      const steps = $(`#dl-${os} .steps`);
+      steps.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'center' });
+      steps.classList.remove('flash');
+      void steps.offsetWidth;
+      steps.classList.add('flash');
     }, 250);
   });
 }
-
-const ua = navigator.userAgent;
-if (!/Linux|X11/.test(ua) || /Android/.test(ua)) $('#os-note').hidden = false;
 
 fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' } })
   .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
