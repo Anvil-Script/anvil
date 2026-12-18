@@ -13,6 +13,8 @@ import { GraphView } from './graph-view.js';
 import { buildGraph, scopesOf, scopeAt, pathKey } from './graph-model.js';
 import * as edits from './edits.js';
 import { openPalette, openMenu, openDialog, ask, toast, installTooltips, closeOverlays } from './ui.js';
+import { suggestions, identifiers, MEMBERS, PROPERTIES } from './suggest.js';
+import { prune, show } from '/src/types.js';
 
 const config = window.ANVIL_CONFIG || { token: '', version: '?' };
 const $ = (id) => document.getElementById(id);
@@ -20,7 +22,7 @@ const prefs = JSON.parse(localStorage.getItem('anvil.prefs') || '{}');
 const savePrefs = () => localStorage.setItem('anvil.prefs', JSON.stringify(prefs));
 
 // what is on screen; every part can be hidden, and the choice is remembered
-const layout = { graph: true, code: true, outline: true, problems: true, runInfo: true, ...(prefs.layout || {}) };
+const layout = { graph: true, code: true, outline: true, problems: true, runInfo: true, suggest: true, ...(prefs.layout || {}) };
 if (prefs.view && !prefs.layout) {
   layout.graph = prefs.view !== 'code';
   layout.code = prefs.view !== 'graph';
@@ -60,7 +62,43 @@ async function api(path, body) {
 
 // ---- views ----
 
+/** the fields and methods of a value named in the code, from the last version that compiled */
+function memberList(chain) {
+  if (!state.program) return null;
+  let t = null;
+  const walk = (n) => {
+    if (t || !n || typeof n !== 'object') return;
+    if (Array.isArray(n)) return n.forEach(walk);
+    if ((n.type === 'Name' && n.name === chain[0]) || (n.type === 'Self' && chain[0] === 'self') || (n.type === 'Let' && n.name === chain[0])) {
+      const found = state.types.get(n);
+      if (found) t = prune(found);
+    }
+    for (const k of Object.keys(n)) if (k !== 'start' && k !== 'end' && typeof n[k] === 'object') walk(n[k]);
+  };
+  walk(state.program.body);
+  for (const part of chain.slice(1)) {
+    const f = t && t.k === 'thing' && t.info.fieldMap ? t.info.fieldMap.get(part) : null;
+    t = f ? prune(f.type) : null;
+  }
+  if (!t) return null;
+  const out = [];
+  if (t.k === 'thing' || t.k === 'enum') {
+    for (const f of t.info.fields || []) out.push({ name: f.name, call: false });
+    for (const name of t.info.methods.keys()) out.push({ name, call: true });
+  }
+  for (const m of MEMBERS[t.k] || []) out.push({ name: m, call: !PROPERTIES.has(m) });
+  return out;
+}
+
+let nameCache = { text: null, names: new Map() };
+function suggestFor(before) {
+  if (!layout.suggest) return [];
+  if (nameCache.text !== state.source) nameCache = { text: state.source, names: identifiers(state.source) };
+  return suggestions(before, { names: nameCache.names, members: memberList });
+}
+
 const code = new CodeEditor($('code-host'), {
+  suggest: { enabled: () => layout.suggest, provider: (before) => suggestFor(before) },
   onChange: (text) => {
     const now = Date.now();
     if (now - state.typingSince > 1200) pushUndo(state.source);
@@ -104,6 +142,7 @@ const graph = new GraphView($('graph-host'), {
   open: (node) => {
     if (node && node.kind === 'stmt' && node.span) showInCode(node.span);
   },
+  suggest: (before) => suggestFor(before),
 });
 
 // ---- analysis ----
@@ -987,6 +1026,7 @@ function layoutMenu() {
     'sep',
     { label: 'Problems tab', icon: on(layout.problems), run: () => toggleLayout('problems') },
     { label: 'Run details (timing)', icon: on(layout.runInfo), run: () => toggleLayout('runInfo') },
+    { label: 'Suggestions while typing', icon: on(layout.suggest), run: () => toggleLayout('suggest') },
   ]);
 }
 

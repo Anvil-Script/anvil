@@ -7,6 +7,7 @@ import { icon } from './icons.js';
 import { typeColor, pathKey } from './graph-model.js';
 import { layoutGraph, bounds } from './graph-layout.js';
 import { highlight } from './highlight.js';
+import { SuggestBar } from './suggest.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const EXEC_X = 20; // execution ports sit this far from a node's left edge
@@ -498,8 +499,35 @@ export class GraphView {
         this.host.focus({ preventScroll: true });
       }
     };
+    const bar = this.bar || (this.bar = new SuggestBar((it) => {
+      const ed = this.editing;
+      if (!ed) return;
+      const at = ed.input.selectionStart;
+      const start = at - it.replace;
+      const text = it.insert + (it.replace === 0 && !it.insert.endsWith('()') ? ' ' : '');
+      ed.input.setRangeText(text, start, at, 'end');
+      if (it.insert.endsWith('()')) ed.input.setSelectionRange(start + text.length - 1, start + text.length - 1);
+      ed.input.dispatchEvent(new Event('input'));
+      ed.input.focus();
+    }));
+    const suggestNow = () => {
+      if (!this.on.suggest) return;
+      const items = this.on.suggest(input.value.slice(0, input.selectionStart));
+      const r = input.getBoundingClientRect();
+      bar.show(items, r.left, r.bottom + 4);
+    };
     input.addEventListener('keydown', (e) => {
       e.stopPropagation();
+      if (bar.visible && e.key === 'Tab' && !e.shiftKey) {
+        e.preventDefault();
+        bar.pick(0);
+        return;
+      }
+      if (bar.visible && e.key === 'Escape') {
+        e.preventDefault();
+        bar.hide();
+        return;
+      }
       if (e.key === 'Enter') {
         e.preventDefault();
         finish(true);
@@ -513,8 +541,12 @@ export class GraphView {
       size();
       input.classList.remove('invalid');
       this.hideChipError();
+      suggestNow();
     });
-    input.addEventListener('blur', () => setTimeout(() => finish(true), 0));
+    input.addEventListener('blur', () => {
+      bar.hide();
+      setTimeout(() => finish(true), 0);
+    });
   }
 
   showTip(anchor, text) {

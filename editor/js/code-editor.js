@@ -3,6 +3,7 @@
 
 import { h, textWidth, richText } from './dom.js';
 import { highlight } from './highlight.js';
+import { SuggestBar } from './suggest.js';
 
 const LINE = 20;
 const PAD_TOP = 8;
@@ -11,7 +12,9 @@ const INDENT = '    ';
 const OPENERS = /^(fn|if|else|for|while|loop|match|type|enum|test)\b/;
 
 export class CodeEditor {
-  constructor(host, { onChange, onCursor, onUndo, onRedo } = {}) {
+  constructor(host, { onChange, onCursor, onUndo, onRedo, suggest = null } = {}) {
+    this.suggest = suggest; // { enabled(), provider(textBeforeCursor) }
+    this.bar = new SuggestBar((it) => this.acceptSuggestion(it));
     this.onChange = onChange || (() => {});
     this.onCursor = onCursor || (() => {});
     this.onUndo = onUndo;
@@ -28,7 +31,12 @@ export class CodeEditor {
     this.hover = null;
     host.append(this.root);
 
-    this.input.addEventListener('input', () => this.changed('typing'));
+    this.input.addEventListener('input', () => {
+      this.changed('typing');
+      this.updateSuggestions();
+    });
+    this.input.addEventListener('blur', () => this.bar.hide());
+    this.input.addEventListener('mousedown', () => this.bar.hide());
     this.input.addEventListener('scroll', () => this.syncScroll());
     this.input.addEventListener('keydown', (e) => this.keydown(e));
     for (const ev of ['keyup', 'mouseup', 'focus']) this.input.addEventListener(ev, () => this.cursorMoved());
@@ -108,6 +116,37 @@ export class CodeEditor {
     }
     this.cursorMoved(true);
     this.syncScroll();
+  }
+
+  /** the word bar under the cursor (only while typing, never in leading spaces) */
+  updateSuggestions() {
+    if (!this.suggest || !this.suggest.enabled()) return this.bar.hide();
+    const { selectionStart: a, selectionEnd: b, value } = this.input;
+    if (a !== b) return this.bar.hide();
+    const items = this.suggest.provider(value.slice(0, a));
+    if (!items.length) return this.bar.hide();
+    const before = value.slice(0, a);
+    const line = before.split('\n').length - 1;
+    const col = a - (before.lastIndexOf('\n') + 1);
+    const rect = this.input.getBoundingClientRect();
+    const x = rect.left + PAD_LEFT + col * this.charWidth() - this.input.scrollLeft - 6;
+    const caretTop = rect.top + PAD_TOP + line * LINE - this.input.scrollTop;
+    if (caretTop < rect.top - 2 || caretTop > rect.bottom - LINE + 2) return this.bar.hide();
+    // below the line, or above it when there is no room below
+    let y = caretTop + LINE + 3;
+    if (y + 32 > rect.bottom) y = caretTop - 33;
+    this.bar.show(items, x, y);
+  }
+
+  acceptSuggestion(it) {
+    const a = this.input.selectionStart;
+    const start = a - it.replace;
+    // a next word (nothing typed yet) gets a space after it
+    let text = it.insert + (it.replace === 0 && !it.insert.endsWith('()') ? ' ' : '');
+    let caret = start + text.length;
+    if (it.insert.endsWith('()')) caret -= 1;
+    this.focus();
+    this.edit(start, a, text, caret);
   }
 
   syncScroll() {
@@ -208,6 +247,19 @@ export class CodeEditor {
     const v = ta.value;
     const mod = e.ctrlKey || e.metaKey;
     const { selectionStart: a, selectionEnd: b } = ta;
+    if (this.bar.visible) {
+      if (e.key === 'Tab' && !e.shiftKey && !mod) {
+        e.preventDefault();
+        this.bar.pick(0);
+        return;
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        this.bar.hide();
+        return;
+      }
+      if (!/^.$/.test(e.key) && e.key !== 'Backspace' && e.key !== 'Shift') this.bar.hide();
+    }
     if (mod && !e.altKey && (e.key === 'z' || e.key === 'Z' || e.key === 'y')) {
       const redo = e.key === 'y' || e.shiftKey;
       if (redo ? this.onRedo : this.onUndo) {

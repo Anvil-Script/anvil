@@ -600,3 +600,13 @@ button.status-item:hover { background: var(--bg-3); color: var(--fg-0); }
 ::-webkit-scrollbar-thumb:hover { background: #454a53; background-clip: content-box; border: 2px solid transparent; }
 ::-webkit-scrollbar-corner { background: transparent; }
 * { scrollbar-width: thin; scrollbar-color: #3a3e46 transparent; }
+
+/* ---- suggestions while typing ---- */
+.suggest {
+  position: fixed; z-index: 955; display: flex; align-items: center; gap: 2px; padding: 3px;
+  background: #262930; border: 1px solid var(--line-2); border-radius: 7px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+}
+.suggest-item { height: 22px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; color: var(--fg-1); font: 12px var(--font-code); cursor: pointer; white-space: nowrap; }
+.suggest-item:hover { background: var(--bg-4); color: var(--fg-0); }
+.suggest-item.first { background: var(--accent-bg); color: var(--fg-0); }
+.suggest-hint { padding: 0 4px 0 6px; color: var(--fg-3); font: 10.5px var(--font-ui); }
