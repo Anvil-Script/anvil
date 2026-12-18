@@ -121,6 +121,10 @@ h3 { letter-spacing: -0.015em; }
 /* code cards */
 .code { overflow: hidden; border-radius: 16px; background: #000; color: var(--paper); }
 .code-bar { display: flex; justify-content: space-between; gap: 16px; height: 42px; align-items: center; padding: 0 18px; border-bottom: 1px solid #1f1f1f; font: 12px var(--mono); color: #8f8f8f; }
+.code-bar .try { display: inline-flex; align-items: center; height: 26px; margin-right: -8px; padding: 0 10px; border-radius: 6px; color: #d6d6d6; font: 12px var(--sans); text-decoration: none; transition: background 0.15s, color 0.15s; }
+.code-bar .try::after { content: '→'; margin-left: 6px; transition: transform 0.25s var(--ease); }
+.code-bar .try:hover { background: #1a1a1a; color: #fff; }
+.code-bar .try:hover::after { transform: translateX(2px); }
 .code pre { margin: 0; padding: 22px 24px 26px; overflow-x: auto; font-size: 13.5px; line-height: 1.72; }
 .code .k { font-weight: 700; color: #fff; }
 .code .c { color: #858585; font-style: italic; }

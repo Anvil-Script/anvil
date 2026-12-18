@@ -152,6 +152,37 @@ function highlight(src) {
 }
 for (const pre of $$('pre.src')) pre.innerHTML = highlight(pre.textContent);
 
+// examples that run in a browser get a link that opens them in the playground
+async function playgroundLink(source) {
+  const bytes = new TextEncoder().encode(source);
+  let packed = 'r';
+  let data = bytes;
+  if (typeof CompressionStream === 'function') {
+    try {
+      const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+      data = new Uint8Array(await new Response(stream).arrayBuffer());
+      packed = 'z';
+    } catch {}
+  }
+  let text = '';
+  for (let i = 0; i < data.length; i += 0x8000) text += String.fromCharCode(...data.subarray(i, i + 0x8000));
+  return `play/#code=${packed}${btoa(text).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`;
+}
+for (const code of $$('.code')) {
+  const pre = $('pre.src', code);
+  const bar = $('.code-bar', code);
+  if (!pre || !bar || /^extern /m.test(pre.textContent)) continue;
+  const command = bar.lastElementChild;
+  playgroundLink(pre.textContent + '\n').then((href) => {
+    const link = document.createElement('a');
+    link.className = 'try';
+    link.href = href;
+    link.textContent = /^test /m.test(pre.textContent) ? 'Open in the playground' : 'Run in the playground';
+    link.title = command.textContent;
+    command.replaceWith(link);
+  });
+}
+
 // a row of tabs: click or arrow keys, with a sliding indicator; returns select(tab)
 function setupTabs(tablist) {
   const tabs = $$('[role="tab"]', tablist);
