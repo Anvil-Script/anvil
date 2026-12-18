@@ -19,6 +19,8 @@ print("{cart.len} items, total {total:.2}")
 
 The full language is described in [docs/guide.md](docs/guide.md). Website: https://anvil-script.github.io/anvil/
 
+To try Anvil without installing it, use the [playground](https://anvil-script.github.io/anvil/play/): it compiles programs to JavaScript and runs them in the browser.
+
 ## Speed
 
 These benchmarks were run on an Intel i5-8265U; [bench/results.md](bench/results.md) has all of them.

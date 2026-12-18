@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Playground · Anvil</title>
+<meta name="description" content="Write and run Anvil programs in your browser. No install needed.">
+<meta name="theme-color" content="#ffffff">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Anvil playground">
+<meta property="og:description" content="Write and run Anvil programs in your browser.">
+<meta property="og:url" content="https://anvil-script.github.io/anvil/play/">
+<meta property="og:image" content="https://anvil-script.github.io/anvil/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
+<link rel="preload" href="../assets/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../assets/jetbrains-mono-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="modulepreload" href="lib/src/compiler.js">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="play.css">
+<script>
+  document.documentElement.classList.add('js');
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('still');
+  // A running program can wait for typed input only on a cross-origin isolated
+  // page; sw.js adds the headers for that. The first visit reloads once.
+  if (!window.crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').then(function () {
+      return navigator.serviceWorker.ready;
+    }).then(function () {
+      if (!sessionStorage.getItem('anvil-isolate')) {
+        sessionStorage.setItem('anvil-isolate', '1');
+        location.reload();
+      }
+    }).catch(function () {});
+  }
+</script>
+</head>
+<body class="play-page">
+
+<header class="site-header scrolled">
+  <div class="wrap header-row">
+    <a class="brand" href="../" aria-label="Anvil home page">
+      <svg viewBox="135 568 1411 858" aria-hidden="true"><path fill-rule="evenodd" d="M422 569H1310V962H422Z M477 626L572 663V683L477 720V702L546 673L477 646Z M591 725H695V744H591Z"/><path d="M135 646H373V884Z"/><path d="M1358 656L1546 765L1358 873Z"/><path d="M652 1010H1106V1060C1106 1080 1102 1174 1189 1245H569C656 1174 652 1080 652 1060Z"/><path d="M325 1295H1422V1426H325Z"/></svg>
+      <span>Anvil</span>
+    </a>
+    <nav class="nav" aria-label="Site">
+      <a href="../#language">Language</a>
+      <a href="../#ide">Anvil IDE</a>
+      <a href="./" aria-current="true">Playground</a>
+      <a href="../#download">Download</a>
+      <a href="https://github.com/Anvil-Script/anvil/blob/main/docs/guide.md">Guide</a>
+    </nav>
+    <div class="header-actions">
+      <a class="icon-link" href="https://github.com/Anvil-Script/anvil" aria-label="Anvil on GitHub">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+      </a>
+      <a class="btn primary small" href="../#download">Download</a>
+    </div>
+  </div>
+</header>
+
+<main class="play">
+  <div class="play-bar">
+    <div class="play-title">
+      <h1>Playground</h1>
+      <p>Anvil <span data-version>0.4</span>, running in your browser</p>
+    </div>
+    <div class="play-actions">
+      <label class="select">
+        <span class="sr-only">Example</span>
+        <select id="example" aria-label="Load an example"></select>
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>
+      </label>
+      <button class="btn small" id="share" type="button">Share</button>
+      <button class="btn primary small" id="run" type="button" aria-keyshortcuts="Control+Enter"><span id="run-label">Run</span><kbd id="run-key">Ctrl ↵</kbd></button>
+    </div>
+  </div>
+
+  <div class="play-grid">
+    <section class="pane pane-code" aria-label="Program">
+      <div class="pane-head">
+        <span class="pane-name">main.anvil</span>
+        <span class="pane-status" id="check-status" aria-live="polite"></span>
+        <button class="pane-btn" id="run-tests" type="button" title="Run the test blocks, as anvil test does" hidden>Run tests</button>
+        <button class="pane-btn" id="format" type="button" title="Format the program (Shift+Alt+F)">Format</button>
+        <button class="pane-btn" id="reset" type="button" title="Put the example back as it was">Reset</button>
+      </div>
+      <div class="code-host" id="code-host"></div>
+    </section>
+
+    <section class="pane pane-out" aria-label="Output">
+      <div class="pane-head">
+        <span class="pane-name">Output</span>
+        <span class="pane-status" id="run-status" aria-live="polite"></span>
+        <button class="pane-btn" id="toggle-input" type="button" aria-controls="input-box" aria-expanded="true" hidden>Prepared input</button>
+        <button class="pane-btn" id="copy-out" type="button">Copy</button>
+        <button class="pane-btn" id="clear" type="button">Clear</button>
+      </div>
+      <div class="term-out" id="out" role="log" tabindex="0" aria-label="Program output"></div>
+      <form class="ask" id="ask" hidden>
+        <label class="sr-only" for="ask-line">Input for the program</label>
+        <span class="ask-mark" aria-hidden="true">›</span>
+        <input id="ask-line" autocomplete="off" spellcheck="false" enterkeyhint="send" placeholder="Type a line and press Enter">
+        <button class="pane-btn" id="ask-end" type="button" title="End of input (Ctrl+D)">End input</button>
+      </form>
+      <div class="input-box" id="input-box">
+        <div class="pane-head">
+          <label class="pane-name" for="stdin">Input</label>
+          <span class="pane-status" id="input-hint">one line for each <code>prompt()</code></span>
+        </div>
+        <textarea id="stdin" spellcheck="false" autocomplete="off" placeholder="Lines typed here are read by prompt() and input_lines()"></textarea>
+      </div>
+    </section>
+  </div>
+
+  <p class="play-foot">
+    Programs here are compiled to JavaScript and give the same output as native builds, only slower.
+    <code>extern</code> C libraries and <code>shell()</code> need a native build.
+    <a href="../#download">Download Anvil</a> to build programs for your computer.
+  </p>
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script type="module" src="play.js"></script>
+</body>
+</html>

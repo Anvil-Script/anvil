@@ -8,6 +8,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <float.h>
 #include <signal.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -122,7 +123,9 @@ void anv_sb_int(AnvSB *sb, int64_t v) {
 static int shortest_digits(double v, char *digits, int *exp10, bool *neg) {
   char buf[40];
   int p;
-  for (p = 15; p <= 17; p++) {
+  /* a normal double needs at least 15 digits only if no shorter number reads back;
+     subnormals have fewer significant bits, so their search starts at 1 digit */
+  for (p = fabs(v) < DBL_MIN ? 1 : 15; p <= 17; p++) {
     snprintf(buf, sizeof buf, "%.*e", p - 1, v);
     if (strtod(buf, NULL) == v) break;
   }
@@ -1303,6 +1306,80 @@ static void on_signal(int sig) {
   raise(sig);
 }
 
+/* Deep recursion runs off the end of the stack. That is the program's error,
+   not a crash of Anvil's, so it gets a runtime error like any other. Only
+   write() and _exit() are used: they are safe inside a signal handler. */
+static const char stack_message[] = "stack overflow: the recursion is too deep";
+
+static void report_stack_overflow(void) {
+  /* the program's pending output first; written directly, since the overflow
+     may have happened inside malloc and free() could then wait forever */
+  for (int64_t off = 0; off < anv_out.len;) {
+    ssize_t w = write(1, anv_out.buf + off, (size_t)(anv_out.len - off));
+    if (w <= 0) break;
+    off += w;
+  }
+  anv_out.len = 0;
+  restore_terminal();
+  const char *parts[] = {
+    anv_editor ? "\x1b]anvil;crash;0\x07" : "",
+    anv_color_err ? "\x1b[1;31mruntime error\x1b[0m\x1b[1m: " : "runtime error: ",
+    stack_message,
+    anv_color_err ? "\x1b[0m\n" : "\n",
+  };
+  for (int i = 0; i < 4; i++) {
+    if (write(2, parts[i], strlen(parts[i])) < 0) {}
+  }
+  _exit(1);
+}
+
+#ifdef _WIN32
+static LONG WINAPI on_exception(EXCEPTION_POINTERS *info) {
+  if (info->ExceptionRecord->ExceptionCode == EXCEPTION_STACK_OVERFLOW) report_stack_overflow();
+  return EXCEPTION_CONTINUE_SEARCH;
+}
+
+static void catch_stack_overflow(void) {
+  ULONG reserve = 64 * 1024; /* room for the handler once the stack is full */
+  SetThreadStackGuarantee(&reserve);
+  AddVectoredExceptionHandler(1, on_exception);
+}
+#else
+#include <sys/resource.h>
+
+static char *stack_top;
+static size_t stack_size;
+
+static void on_fault(int sig, siginfo_t *info, void *context) {
+  (void)context;
+  char *addr = (char *)info->si_addr;
+  /* a fault just past the far end of the main stack is a stack overflow */
+  if (stack_top && addr < stack_top && (size_t)(stack_top - addr) <= stack_size + (1u << 20)) report_stack_overflow();
+  /* anything else is a real crash: the default action happens when the fault repeats */
+  signal(sig, SIG_DFL);
+}
+
+static void catch_stack_overflow(void) {
+  static char alt[64 * 1024];
+  char here;
+  stack_top = &here;
+  struct rlimit rl;
+  stack_size = getrlimit(RLIMIT_STACK, &rl) == 0 && rl.rlim_cur != RLIM_INFINITY ? (size_t)rl.rlim_cur : (size_t)1 << 33;
+  stack_t ss;
+  ss.ss_sp = alt;
+  ss.ss_size = sizeof alt;
+  ss.ss_flags = 0;
+  if (sigaltstack(&ss, NULL) != 0) return;
+  struct sigaction sa;
+  memset(&sa, 0, sizeof sa);
+  sa.sa_sigaction = on_fault;
+  sa.sa_flags = SA_SIGINFO | SA_ONSTACK;
+  sigemptyset(&sa.sa_mask);
+  sigaction(SIGSEGV, &sa, NULL);
+  sigaction(SIGBUS, &sa, NULL);
+}
+#endif
+
 void anv_init(int argc, char **argv) {
 #ifndef ANVIL_NO_GC
   GC_INIT();
@@ -1360,6 +1437,7 @@ void anv_init(int argc, char **argv) {
   anv_seed_random((int64_t)seed);
   signal(SIGINT, on_signal);
   signal(SIGTERM, on_signal);
+  catch_stack_overflow();
 #ifdef SIGPIPE
   signal(SIGPIPE, SIG_DFL);
 #endif

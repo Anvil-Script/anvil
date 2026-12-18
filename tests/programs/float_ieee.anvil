@@ -7,3 +7,5 @@ print(inf > 1e308, (z / z) == (z / z))
 -- checked arithmetic with a constant operand still catches overflow at the edge
 var x = 3_074_457_345_618_258_602
 print(3 * x + 1)
+-- a negative zero literal keeps its sign; subnormals print in their shortest form
+print(-0.0, 0.0 * -1.0, 5e-324, 1e-310, 2.2250738585072014e-308)

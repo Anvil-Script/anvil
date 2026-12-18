@@ -1,5 +1,12 @@
 # Changes
 
+## Unreleased
+
+- **Playground.** Programs can be written and run on the website, with no install: https://anvil-script.github.io/anvil/play/. Mistakes are shown while typing, `prompt()` asks for input below the output, and Share puts the program in a link.
+- **JavaScript backend.** The playground compiles programs to JavaScript (`src/jsgen.js`, `src/jsruntime.js`). Programs print the same text and stop with the same errors as native builds; `node tests/js.js` runs the test suite this way.
+- **Stack overflow.** Deep recursion stops with `runtime error: stack overflow: the recursion is too deep` instead of a crash report that blamed Anvil.
+- **Floats.** A `-0.0` literal keeps its sign, and the smallest floats (subnormals such as `5e-324`) print in their shortest form.
+
 ## 0.4.0
 
 Anvil runs on macOS and Windows.

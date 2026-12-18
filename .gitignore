@@ -5,3 +5,4 @@ node_modules/
 /bin/anvil-app
 /build/
 /vendor/
+/site/play/lib/

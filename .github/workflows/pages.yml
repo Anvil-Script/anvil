@@ -3,7 +3,8 @@ name: Website
 on:
   push:
     branches: [main]
-    paths: [site/**, .github/workflows/pages.yml]
+    # the playground is built from the compiler, the code editor and the examples
+    paths: [site/**, src/**, editor/js/**, examples/**, scripts/build-site.mjs, package.json, .github/workflows/pages.yml]
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,6 +21,13 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check the JavaScript backend the playground uses
+        run: node tests/js.js
+      - name: Build the playground
+        run: node scripts/build-site.mjs
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
