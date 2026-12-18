@@ -1,0 +1,8 @@
+-- a program split over files: `use` brings in their declarations
+use "shapes.anvil"
+use "lib/text.anvil"
+
+let shapes = [Shape.Square(2.0), Shape.Circle(1.0)]
+for s in shapes
+    print(label(s))
+print(shout("done"))

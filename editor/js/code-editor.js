@@ -2,7 +2,7 @@
 // gutter, squiggles for diagnostics and the indentation rules of Anvil.
 
 import { h, textWidth, richText } from './dom.js';
-import { highlight } from './highlight.js';
+import { highlight, escapeHTML } from './highlight.js';
 import { SuggestBar } from './suggest.js';
 
 const LINE = 20;
@@ -12,7 +12,7 @@ const INDENT = '    ';
 const OPENERS = /^(fn|if|else|for|while|loop|match|type|enum|test)\b/;
 
 export class CodeEditor {
-  constructor(host, { onChange, onCursor, onUndo, onRedo, suggest = null } = {}) {
+  constructor(host, { onChange, onCursor, onUndo, onRedo, onGutter, suggest = null } = {}) {
     this.suggest = suggest; // { enabled(), provider(textBeforeCursor) }
     this.bar = new SuggestBar((it) => this.acceptSuggestion(it));
     this.onChange = onChange || (() => {});
@@ -21,6 +21,9 @@ export class CodeEditor {
     this.onRedo = onRedo;
     this.diagnostics = [];
     this.lineCount = 0;
+    this.language = 'anvil'; // or 'text': no colours, suggestions or Anvil indentation
+    this.decorations = []; // [{line, cls}] in the gutter: changes, breakpoints, the paused line
+    this.extraMarks = new Map(); // name -> [{start, end, cls}]: search hits, references
     this.gutterInner = h('div.gutter-inner');
     this.gutter = h('div.code-gutter', this.gutterInner);
     this.layer = h('pre.code-layer');
@@ -42,6 +45,12 @@ export class CodeEditor {
     for (const ev of ['keyup', 'mouseup', 'focus']) this.input.addEventListener(ev, () => this.cursorMoved());
     document.addEventListener('selectionchange', () => {
       if (document.activeElement === this.input) this.cursorMoved();
+    });
+    this.gutter.addEventListener('mousedown', (e) => {
+      const ln = e.target.closest('.ln');
+      if (!ln || !onGutter || e.button !== 0) return;
+      e.preventDefault();
+      onGutter(Number(ln.dataset.line));
     });
     this.input.addEventListener('mousemove', (e) => this.hoverAt(e));
     this.input.addEventListener('mouseleave', () => this.hideHover());
@@ -66,6 +75,28 @@ export class CodeEditor {
 
   setDiagnostics(list) {
     this.diagnostics = list || [];
+    this.render();
+  }
+
+  /** text marks under a name, replacing that name's earlier marks */
+  setMarks(name, list) {
+    if (!list || !list.length) this.extraMarks.delete(name);
+    else this.extraMarks.set(name, list);
+    this.render();
+  }
+
+  setLanguage(language) {
+    if (language === this.language) return;
+    this.language = language;
+    this.bar.hide();
+    this.lineCount = -1; // repaint the gutter
+    this.render();
+  }
+
+  /** gutter marks: [{line, cls, title}]; a click on a line number calls onGutter(line) */
+  setDecorations(list) {
+    this.decorations = list || [];
+    this.lineCount = -1;
     this.render();
   }
 
@@ -96,7 +127,8 @@ export class CodeEditor {
       if (start >= end && start > 0) start = end - 1;
       return { start, end, cls: d.severity === 'warning' ? 'sq-warning' : 'sq-error' };
     });
-    this.layer.innerHTML = highlight(text, marks) + '\n';
+    for (const list of this.extraMarks.values()) marks.push(...list);
+    this.layer.innerHTML = (this.language === 'anvil' ? highlight(text, marks) : escapeHTML(text)) + '\n';
     const lines = text.split('\n').length;
     const bad = new Map();
     for (const d of this.diagnostics) {
@@ -105,9 +137,20 @@ export class CodeEditor {
     }
     if (lines !== this.lineCount || this.badLines !== bad) {
       const frag = document.createDocumentFragment();
+      const marks = new Map();
+      for (const d of this.decorations) {
+        const m = marks.get(d.line) || { cls: [], title: [] };
+        m.cls.push(d.cls);
+        if (d.title) m.title.push(d.title);
+        marks.set(d.line, m);
+      }
       for (let i = 1; i <= lines; i++) {
         const sev = bad.get(i);
-        frag.append(h('div.ln' + (sev ? (sev === 'error' ? '.err' : '.warn') : ''), String(i)));
+        const m = marks.get(i);
+        const el = h('div.ln' + (sev ? (sev === 'error' ? '.err' : '.warn') : '') + (m ? '.' + m.cls.join('.') : ''), String(i));
+        if (m && m.title.length) el.title = m.title.join('\n');
+        el.dataset.line = String(i);
+        frag.append(el);
       }
       this.gutterInner.replaceChildren(frag);
       this.lineCount = lines;
@@ -120,7 +163,7 @@ export class CodeEditor {
 
   /** the word bar under the cursor (only while typing, never in leading spaces) */
   updateSuggestions() {
-    if (!this.suggest || !this.suggest.enabled()) return this.bar.hide();
+    if (!this.suggest || !this.suggest.enabled() || this.language !== 'anvil') return this.bar.hide();
     const { selectionStart: a, selectionEnd: b, value } = this.input;
     if (a !== b) return this.bar.hide();
     const items = this.suggest.provider(value.slice(0, a));
@@ -292,10 +335,10 @@ export class CodeEditor {
       let indent = line.match(/^ */)[0];
       const code = line.replace(/--.*$/, '').trim();
       const oneLiner = /^fn\b.*\)\s*(->\s*[^=]+)?=\s*\S/.test(code);
-      if (!oneLiner && (OPENERS.test(code) || /=>$/.test(code) || /\bmatch\s+\S.*$/.test(code) && !code.includes('=>'))) {
+      if (this.language === 'anvil' && !oneLiner && (OPENERS.test(code) || /=>$/.test(code) || /\bmatch\s+\S.*$/.test(code) && !code.includes('=>'))) {
         if (!/^(if|for|while|match)\b.*\bthen\b/.test(code)) indent += INDENT;
       }
-      if (/^(return|break|continue)\b/.test(code) && indent.length >= 4) indent = indent.slice(4);
+      if (this.language === 'anvil' && /^(return|break|continue)\b/.test(code) && indent.length >= 4) indent = indent.slice(4);
       this.edit(a, b, '\n' + indent, a + 1 + indent.length);
       return;
     }

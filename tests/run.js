@@ -13,6 +13,7 @@ import { compile } from '../src/compiler.js';
 import { parse } from '../src/parser.js';
 import { print } from '../src/printer.js';
 import { buildC } from '../src/build.js';
+import { loadProgram } from '../src/modules.js';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const only = process.argv[2] || '';
@@ -123,6 +124,41 @@ async function crashTest(file) {
   ok(name);
 }
 
+/** tests/modules: programs split over files with `use` */
+async function moduleTests() {
+  const dir = join(root, 'modules');
+  if (!existsSync(dir) || !'modules'.includes(only) && only) return;
+  const load = (name) => {
+    const file = join(dir, name);
+    const loaded = loadProgram(file, readFileSync(file, 'utf8'));
+    if (loaded.error) return { error: loaded.error };
+    const r = compile(loaded.src, { file: name, files: loaded.files, program: loaded.program });
+    return { r, diagnostics: loaded.mapDiagnostics ? loaded.mapDiagnostics(r.diagnostics) : r.diagnostics };
+  };
+  {
+    const { r, error } = load('main.anvil');
+    if (error || !r.ok) bad('modules/main.anvil', 'did not compile: ' + (error ? error.message : r.diagnostics.map((d) => d.message).join('; ')));
+    else {
+      const res = await runBinary(buildC(r.c, { cdeps: r.ir.cdeps }).path, '');
+      const want = readFileSync(join(dir, 'main.out'), 'utf8');
+      if (res.out !== want) bad('modules/main.anvil', `output ${JSON.stringify(res.out)}, wanted ${JSON.stringify(want)}`);
+      else ok('modules/main.anvil');
+    }
+  }
+  {
+    const { r } = load('crash.anvil');
+    const res = await runBinary(buildC(r.c, { cdeps: r.ir.cdeps }).path, '');
+    if (!res.err.includes('-1 is not positive') || !res.err.includes('lib/fails.anvil:2\n')) bad('modules/crash.anvil', 'wanted the error in lib/fails.anvil:2:\n' + res.err);
+    else ok('modules/crash.anvil');
+  }
+  {
+    const { r, diagnostics } = load('error.anvil');
+    const d = diagnostics.find((x) => x.severity === 'error');
+    if (r.ok || !d || d.file !== 'lib/wrong.anvil' || !/mismatched types|cannot add|`\+`/.test(d.message) && !d.message.includes('str')) bad('modules/error.anvil', 'wanted a type error in lib/wrong.anvil: ' + JSON.stringify(d));
+    else ok('modules/error.anvil');
+  }
+}
+
 function roundTrip(file) {
   const name = 'roundtrip/' + file.split('/').slice(-2).join('/');
   const src = readFileSync(file, 'utf8');
@@ -159,6 +195,7 @@ const started = Date.now();
 await pool(list('programs'), 3, programTest);
 for (const f of list('errors')) errorTest(f);
 await pool(list('crashes'), 3, crashTest);
+await moduleTests();
 const examples = existsSync(join(root, '..', 'examples')) ? readdirSync(join(root, '..', 'examples')).filter((f) => f.endsWith('.anvil')).map((f) => join(root, '..', 'examples', f)) : [];
 for (const f of [...list('programs'), ...list('errors'), ...list('crashes'), ...examples]) roundTrip(f);
 

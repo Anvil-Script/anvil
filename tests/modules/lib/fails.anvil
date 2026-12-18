@@ -1,0 +1,3 @@
+fn check_positive(n: int) -> int
+    assert n > 0, "{n} is not positive"
+    return n

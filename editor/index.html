@@ -33,23 +33,63 @@
       <button class="icon-btn" id="btn-agents" aria-pressed="false" data-tip="Agents" data-keys="Ctrl+I"></button>
       <button class="icon-btn" id="btn-layout" data-tip="Layout and panels"></button>
       <div class="tb-sep"></div>
-      <button class="icon-btn" id="btn-format" data-tip="Format document" data-keys="Ctrl+Shift+F"></button>
+      <button class="icon-btn" id="btn-format" data-tip="Format document" data-keys="Shift+Alt+F"></button>
       <button class="btn btn-primary" id="btn-run" data-tip="Run" data-keys="Ctrl+Enter"><span class="btn-icon"></span><span>Run</span></button>
       <button class="btn" id="btn-stop" data-tip="Stop" hidden><span class="btn-icon"></span><span>Stop</span></button>
     </div>
   </header>
 
   <div class="main">
-    <aside class="sidebar">
-      <div class="side-header">
-        <span>Outline</span>
-      </div>
-      <nav class="outline" id="outline" aria-label="Outline"></nav>
+    <nav class="activity" id="activity" aria-label="Views" role="tablist" aria-orientation="vertical">
+      <button class="act-btn" role="tab" data-side="files" data-tip="Files" data-keys="Ctrl+Shift+E"></button>
+      <button class="act-btn" role="tab" data-side="search" data-tip="Search" data-keys="Ctrl+Shift+F"></button>
+      <button class="act-btn" role="tab" data-side="git" data-tip="Source control" data-keys="Ctrl+Shift+G"></button>
+      <button class="act-btn" role="tab" data-side="debug" data-tip="Run and debug" data-keys="Ctrl+Shift+D"></button>
+      <button class="act-btn" role="tab" data-side="tests" data-tip="Tests"></button>
+      <button class="act-btn" role="tab" data-side="outline" data-tip="Outline" data-keys="Ctrl+Shift+O"></button>
+      <div class="act-spacer"></div>
+      <button class="act-btn" id="btn-settings" data-tip="Settings" data-keys="Ctrl+,"></button>
+    </nav>
+    <aside class="sidebar" id="sidebar">
+      <section class="side-view" data-side="files" aria-label="Files">
+        <div class="side-header"><span class="side-title" id="files-title">Files</span>
+          <div class="side-actions">
+            <button class="icon-btn small" id="files-new" data-tip="New file"></button>
+            <button class="icon-btn small" id="files-new-folder" data-tip="New folder"></button>
+            <button class="icon-btn small" id="files-refresh" data-tip="Refresh"></button>
+            <button class="icon-btn small" id="files-collapse" data-tip="Collapse folders"></button>
+            <button class="icon-btn small" id="files-open-folder" data-tip="Open folder…"></button>
+          </div>
+        </div>
+        <div class="side-body" id="files-body"></div>
+      </section>
+      <section class="side-view" data-side="search" aria-label="Search" hidden>
+        <div class="side-header"><span class="side-title">Search</span></div>
+        <div class="side-body" id="search-body"></div>
+      </section>
+      <section class="side-view" data-side="git" aria-label="Source control" hidden>
+        <div class="side-header"><span class="side-title">Source control</span><div class="side-actions" id="git-actions"></div></div>
+        <div class="side-body" id="git-body"></div>
+      </section>
+      <section class="side-view" data-side="debug" aria-label="Run and debug" hidden>
+        <div class="side-header"><span class="side-title">Run and debug</span></div>
+        <div class="side-body" id="debug-body"></div>
+      </section>
+      <section class="side-view" data-side="tests" aria-label="Tests" hidden>
+        <div class="side-header"><span class="side-title">Tests</span><div class="side-actions" id="tests-actions"></div></div>
+        <div class="side-body" id="tests-body"></div>
+      </section>
+      <section class="side-view" data-side="outline" aria-label="Outline" hidden>
+        <div class="side-header"><span class="side-title">Outline</span></div>
+        <nav class="outline" id="outline" aria-label="Outline"></nav>
+      </section>
     </aside>
     <div class="splitter splitter-v" id="split-side" data-target="sidebar"></div>
 
     <div class="content">
+      <div id="tabs-host"></div>
       <div class="editors" id="editors" data-view="graph">
+        <div class="no-editor" id="no-editor" hidden></div>
         <section class="pane graph-pane" id="graph-pane">
           <div class="pane-bar">
             <div class="crumbs" id="crumbs"></div>

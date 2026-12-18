@@ -15,6 +15,8 @@ import { compile, VERSION } from './compiler.js';
 import { buildC, compilerInfo, ROOT } from './build.js';
 import { loadProgram, readSource } from './modules.js';
 import { appDir, openUrl } from './platform.js';
+import { Workspace, findRoot } from './workspace.js';
+import { findProject, installedPackages } from './project.js';
 
 const EDITOR_DIR = join(ROOT, 'editor');
 
@@ -33,7 +35,7 @@ async function agentApi() {
 }
 const SRC_DIR = join(ROOT, 'src');
 const EXAMPLES_DIR = join(ROOT, 'examples');
-const BROWSER_SRC = new Set(['lexer.js', 'parser.js', 'printer.js', 'types.js', 'checker.js', 'codegen.js', 'compiler.js']);
+const BROWSER_SRC = new Set(['lexer.js', 'parser.js', 'printer.js', 'types.js', 'checker.js', 'codegen.js', 'compiler.js', 'compose.js', 'symbols.js', 'jsgen.js', 'jsruntime.js', 'jsrun.js']);
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -94,7 +96,7 @@ function plainDiagnostics(list) {
   return list.map((d) => ({ severity: d.severity, message: d.message, hint: d.hint, start: d.start, end: d.end, file: d.file || null }));
 }
 
-export async function startEditor({ file = null, open = true, port = 7878 } = {}) {
+export async function startEditor({ file = null, folder = null, open = true, port = 7878 } = {}) {
   const token = randomBytes(24).toString('hex');
   const runs = new Map();
   // ANVIL_EXIT_WHEN_CLOSED (set by the desktop launchers): stop when the last window closes
@@ -111,6 +113,16 @@ export async function startEditor({ file = null, open = true, port = 7878 } = {}
     writeFileSync(current, '-- ' + basename(current) + '\n\nprint("Hello from Anvil!")\n');
   }
   if (current) remember(current);
+  // the project folder the file tree, search and git work in
+  const workspace = new Workspace(folder ? resolve(folder) : findRoot(current));
+  const watchers = new Set();
+  let stopWatching = null;
+  const watchWorkspace = () => {
+    if (stopWatching) stopWatching();
+    stopWatching = workspace.watch((paths) => {
+      for (const fn of watchers) fn(paths);
+    });
+  };
 
   const send = (res, status, body, type = 'application/json; charset=utf-8') => {
     const data = typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body);
@@ -162,11 +174,21 @@ export async function startEditor({ file = null, open = true, port = 7878 } = {}
     return html.replace('<!--ANVIL_CONFIG-->', script);
   };
 
+  /** the packages a file can `use`: those of the project around it */
+  const packagesFor = (file) => {
+    try {
+      const project = findProject(file ? dirname(file) : workspace.root);
+      return project ? { project, packages: installedPackages(project) } : { project: null, packages: null };
+    } catch (error) {
+      return { project: null, packages: null, error: error.message };
+    }
+  };
+
   const startRun = async (body) => {
     const source = String(body.source ?? '');
     const path = body.path ? anvilPath(body.path) : null;
     const name = path ? basename(path) : 'untitled.anvil';
-    const loaded = loadProgram(path || join(process.cwd(), name), source);
+    const loaded = loadProgram(path || join(workspace.root, name), source, { packages: packagesFor(path).packages });
     if (loaded.error) return { ok: false, diagnostics: plainDiagnostics([loaded.error]) };
     const result = compile(loaded.src, { file: name, files: loaded.files, program: loaded.program });
     const diagnostics = loaded.mapDiagnostics ? loaded.mapDiagnostics(result.diagnostics) : result.diagnostics;
@@ -238,7 +260,7 @@ export async function startEditor({ file = null, open = true, port = 7878 } = {}
   };
 
   const api = async (req, res, url) => {
-    // EventSource cannot send headers, so /api/alive passes the token in the URL
+    // EventSource cannot send headers, so /api/alive and /api/watch pass the token in the URL
     const given = Buffer.from(String(req.headers['x-anvil-token'] || url.searchParams.get('token') || ''));
     const expected = Buffer.from(token);
     if (given.length !== expected.length || !timingSafeEqual(given, expected)) return send(res, 403, { error: 'Missing or wrong token' });
@@ -293,7 +315,119 @@ export async function startEditor({ file = null, open = true, port = 7878 } = {}
       }
       case 'GET /api/state': {
         const source = current && existsSync(current) ? readSource(current) : null;
-        return send(res, 200, { file: current, source, recent: readRecent(), examples: examples() });
+        return send(res, 200, { file: current, source, recent: readRecent(), examples: examples(), workspace: workspace.info() });
+      }
+      case 'GET /api/workspace':
+        return send(res, 200, workspace.info());
+      case 'GET /api/packages': {
+        const file = url.searchParams.get('file');
+        const { project, packages, error } = packagesFor(file ? workspace.path(file, { inside: false }) : null);
+        return send(res, 200, {
+          packages: packages ? Object.fromEntries(packages) : {},
+          project: project ? { root: project.root, name: project.manifest.package?.name || basename(project.root), entry: project.entry } : null,
+          error: error || null,
+        });
+      }
+      case 'POST /api/workspace': {
+        const body = await readBody(req);
+        workspace.setRoot(body.dir);
+        if (watchers.size) watchWorkspace();
+        return send(res, 200, workspace.info());
+      }
+      case 'GET /api/list':
+        return send(res, 200, await workspace.list(url.searchParams.get('dir') || ''));
+      case 'GET /api/files':
+        return send(res, 200, await workspace.files());
+      case 'GET /api/watch': {
+        // file changes in the project folder, as server-sent events
+        res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.write(': open\n\n');
+        const fn = (paths) => res.write(`data: ${JSON.stringify({ paths })}\n\n`);
+        watchers.add(fn);
+        if (watchers.size === 1) watchWorkspace();
+        const ping = setInterval(() => res.write(': ping\n\n'), 20000);
+        req.on('close', () => {
+          clearInterval(ping);
+          watchers.delete(fn);
+          if (!watchers.size && stopWatching) {
+            stopWatching();
+            stopWatching = null;
+          }
+        });
+        return;
+      }
+      case 'POST /api/file/read': {
+        const body = await readBody(req);
+        const r = workspace.read(body.path);
+        if (r.path.endsWith('.anvil')) {
+          current = r.path;
+          remember(r.path);
+        }
+        return send(res, 200, r);
+      }
+      case 'POST /api/file/write': {
+        const body = await readBody(req);
+        const r = workspace.write(body.path, body.text, { mustBeNew: !!body.mustBeNew });
+        if (r.path.endsWith('.anvil')) {
+          current = r.path;
+          remember(r.path);
+        }
+        return send(res, 200, r);
+      }
+      case 'POST /api/fs/create': {
+        const body = await readBody(req);
+        return send(res, 200, workspace.create(body.path, !!body.dir));
+      }
+      case 'POST /api/fs/rename': {
+        const body = await readBody(req);
+        return send(res, 200, workspace.rename(body.from, body.to));
+      }
+      case 'POST /api/fs/delete': {
+        const body = await readBody(req);
+        return send(res, 200, workspace.remove(body.path));
+      }
+      case 'POST /api/search':
+        return send(res, 200, await workspace.search(await readBody(req)));
+      case 'POST /api/replace':
+        return send(res, 200, workspace.replace(await readBody(req)));
+      case 'GET /api/git/status':
+        return send(res, 200, await workspace.gitStatus());
+      case 'POST /api/git/diff': {
+        const body = await readBody(req);
+        return send(res, 200, await workspace.gitDiff(body.path, !!body.staged));
+      }
+      case 'POST /api/git/base': {
+        const body = await readBody(req);
+        return send(res, 200, await workspace.gitBase(body.path));
+      }
+      case 'POST /api/git/stage':
+        return send(res, 200, await workspace.stage((await readBody(req)).paths || []));
+      case 'POST /api/git/unstage':
+        return send(res, 200, await workspace.unstage((await readBody(req)).paths || []));
+      case 'POST /api/git/discard':
+        return send(res, 200, await workspace.discard((await readBody(req)).paths || []));
+      case 'POST /api/git/commit': {
+        const body = await readBody(req);
+        return send(res, 200, await workspace.commit(body.message, { amend: !!body.amend, all: !!body.all }));
+      }
+      case 'GET /api/git/branches':
+        return send(res, 200, await workspace.branches());
+      case 'POST /api/git/switch': {
+        const body = await readBody(req);
+        return send(res, 200, await workspace.switchBranch(body.name, !!body.create));
+      }
+      case 'GET /api/git/log':
+        return send(res, 200, await workspace.log(url.searchParams.get('limit')));
+      case 'POST /api/git/sync':
+        return send(res, 200, await workspace.sync((await readBody(req)).op));
+      case 'POST /api/git/init':
+        return send(res, 200, await workspace.init());
+      case 'POST /api/reveal': {
+        // shows a file's folder in the system file manager
+        const body = await readBody(req);
+        const full = workspace.path(body.path, { inside: false });
+        const ok = openUrl(existsSync(full) && statSync(full).isDirectory() ? full : dirname(full));
+        return send(res, 200, { ok });
       }
       case 'POST /api/open': {
         const body = await readBody(req);
@@ -438,6 +572,7 @@ export async function startEditor({ file = null, open = true, port = 7878 } = {}
   }
   const stop = () => {
     for (const run of runs.values()) if (!run.done) run.child.kill('SIGKILL');
+    if (stopWatching) stopWatching();
     server.close();
     process.exit(0);
   };

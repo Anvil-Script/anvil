@@ -1,0 +1,3 @@
+-- lib/text.anvil: used by two files, loaded once
+fn shout(t: str) -> str = t.upper() + "!"
+fn pad(t: str) -> str = "[" + t + "]"

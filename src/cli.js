@@ -1,6 +1,6 @@
 // The `anvil` command.
 
-import { readFileSync, writeFileSync, existsSync, copyFileSync, chmodSync, mkdirSync, readdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, copyFileSync, chmodSync, mkdirSync, readdirSync, statSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path';
 import { IS_WIN, exe } from './platform.js';
@@ -49,7 +49,7 @@ ${cmd('build <file>', 'Compile to a standalone executable')}
 ${cmd('check <file>', 'Type-check without building')}
 ${cmd('test <file>', 'Run the `test` blocks in a file')}
 ${cmd('fmt <file>', 'Format a file in place')}
-${cmd('edit [file]', 'Open Anvil IDE')}
+${cmd('edit [file|folder]', 'Open Anvil IDE')}
 ${cmd('new <name>', 'Create <name>.anvil from a template')}
 ${cmd('init [dir]', 'Create a project with anvil.toml')}
 ${cmd('add <source>', 'Add a dependency (git URL, owner/repo or folder)')}
@@ -436,7 +436,10 @@ async function editCommand(args) {
   }
   const { startEditor } = await import('./server.js');
   const flags = parseFlags(args);
-  await startEditor({ file: flags.rest[0] ? resolve(flags.rest[0]) : null, open: !process.env.ANVIL_NO_OPEN });
+  const target = flags.rest[0] ? resolve(flags.rest[0]) : null;
+  // `anvil edit folder` opens the folder as the project; `anvil edit file.anvil` opens the file in its project
+  const isFolder = target && existsSync(target) && statSync(target).isDirectory();
+  await startEditor({ file: isFolder ? null : target, folder: isFolder ? target : null, open: !process.env.ANVIL_NO_OPEN });
 }
 
 export async function main(argv) {

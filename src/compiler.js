@@ -27,11 +27,11 @@ export function compile(src, options = {}) {
   }
   let result;
   try {
-    result = check(ast, { src, file, files: options.files, mode: options.test ? 'test' : 'run' });
+    result = check(ast, { src, file, files: options.files, mode: options.test ? 'test' : options.mode || 'run' });
   } catch (error) {
     return { ok: false, ast, ir: null, c: null, diagnostics: [internalDiagnostic(error, 'checking')] };
   }
-  const out = { ok: result.ok, ast, ir: result.ir, types: result.types, c: null, diagnostics: result.diagnostics };
+  const out = { ok: result.ok, ast, ir: result.ir, types: result.types, refs: result.refs, bindings: result.bindings, c: null, diagnostics: result.diagnostics };
   if (result.ok && options.emitC !== false) {
     try {
       out.c = generate(result.ir, { test: options.test });

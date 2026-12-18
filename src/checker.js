@@ -176,7 +176,7 @@ class Ctx {
       if (!inner) {
         // a `var` would be copied, then drift from the original: only fixed values may be captured
         const changes = outer.changes || (outer.mutable && !outer.captured);
-        inner = this.newLocal(name.startsWith('$') ? 'it' : name, outer.type, { captured: true, outer, changes });
+        inner = this.newLocal(name.startsWith('$') ? 'it' : name, outer.type, { captured: true, outer, changes, decl: outer.decl });
         this.captures.set(outer, inner);
         this.scopes[0].set(name, inner);
         if (outer.isParam || this.parent.assigned.has(outer)) this.assigned.add(inner);
@@ -213,6 +213,8 @@ class Checker {
     this.tests = [];
     this.bodies = new WeakMap();
     this.types = new WeakMap(); // AST node -> type, for editors
+    this.refs = new Map(); // AST node (or a stand-in) -> {decl, span}: what a name refers to, for editors
+    this.bindingDecls = new WeakMap();
     this.externs = new Map(); // C function name -> {decl, params, ret}
     this.cdeps = { headers: [], links: [], pkgs: [] };
     this.lambdas = []; // lambdas used as values, lifted to C functions
@@ -264,7 +266,8 @@ class Checker {
     mainCtx.ready = new Set();
     const mainIR = this.block(main, mainCtx);
     let tests = [];
-    if (this.mode === 'test') {
+    // `edit` (Anvil IDE) checks tests too, for their errors and names, without keeping their code
+    if (this.mode === 'test' || this.mode === 'edit') {
       tests = this.tests.map((t) => {
         const ctx = new Ctx('test', null);
         const name = t.name.type === 'Str' ? t.name.parts.map((p) => p.lit ?? '').join('') : 'test';
@@ -292,6 +295,8 @@ class Checker {
     return {
       ok,
       types: this.types,
+      refs: this.refs,
+      bindings: this.bindingDecls,
       diagnostics: this.diagnostics.sort((a, b) => a.start - b.start),
       ir: {
         file: this.file,
@@ -546,6 +551,10 @@ class Checker {
           case 'none': t = NOTHING; break;
           case 'cptr': t = CPTR; break;
           default:
+            if (this.records.has(node.name) || this.enums.has(node.name)) {
+              const info = this.records.get(node.name) || this.enums.get(node.name);
+              this.ref(node, info.decl, { start: node.start, end: node.start + node.name.length });
+            }
             if (this.records.has(node.name)) t = recordOf(this.resolveRecord(this.records.get(node.name)), !!node.nullable);
             else if (this.enums.has(node.name)) t = enumOf(this.resolveEnum(this.enums.get(node.name)));
             else {
@@ -659,7 +668,7 @@ class Checker {
     }
     const params = inst.decl.params.filter((p) => !p.self);
     params.forEach((p, i) => {
-      const v = ctx.newLocal(p.name, inst.paramTypes[i], { isParam: true });
+      const v = ctx.newLocal(p.name, inst.paramTypes[i], { isParam: true, decl: p });
       ctx.locals.pop();
       ctx.scopes[0].set(p.name, v);
       ctx.assigned.add(v);
@@ -933,7 +942,7 @@ class Checker {
     }
     type = this.settleDeclared(type, ctx, s.nameSpan || s, s.name);
     if (prune(type).k === 'pending') type = PENDING;
-    const v = ctx.newLocal(s.name, type, { mutable: s.mutable, node: s });
+    const v = ctx.newLocal(s.name, type, { mutable: s.mutable, node: s, decl: s });
     ctx.scopes[ctx.scopes.length - 1].set(s.name, v);
     if (!ctx.inferring && !isSoft(type)) this.types.set(s, type);
     if (!e) {
@@ -962,6 +971,7 @@ class Checker {
         return null;
       }
       const v = found.v || found.global;
+      this.ref(target, found.v ? found.v.decl : this.globalDecl(found.global));
       if (!v.mutable) {
         const why = v.isLoop ? 'it is a loop variable' : v.isParam ? 'it is a parameter' : v.isBinding ? 'it is bound by a pattern' : 'it is declared with `let`';
         const help = v.isParam || v.isLoop || v.isBinding ? `copy it into a variable first: \`var ${target.name}2 = ${target.name}\`` : `declare it with \`var\` to make it changeable`;
@@ -1090,8 +1100,14 @@ class Checker {
       if (name !== '_' && this.shadows(name, ctx)) this.error(ctx, s, `\`${name}\` is already declared`, 'pick another name for the loop variable');
     }
     if (new Set(names.filter((x) => x !== '_')).size !== names.filter((x) => x !== '_').length) this.error(ctx, s, 'the loop variables need different names');
+    const spanOf = (name) => {
+      const i = s.vars.indexOf(name);
+      if (i >= 0) return s.varSpans ? s.varSpans[i] : null;
+      const j = (s.pattern || []).indexOf(name);
+      return j >= 0 && s.patternSpans ? s.patternSpans[j] : null;
+    };
     const loopVar = (name, type) => {
-      const v = ctx.newLocal(name === '_' ? 'unused' : name, type, { isLoop: true });
+      const v = ctx.newLocal(name === '_' ? 'unused' : name, type, { isLoop: true, decl: name === '_' ? null : this.binding(s, name, spanOf(name)) });
       if (name !== '_') scope.set(name, v);
       ctx.assigned.add(v);
       return v;
@@ -1168,7 +1184,7 @@ class Checker {
     if (t.k !== 'tuple' || t.items.length !== s.names.length) {
       if (!isSoft(t)) this.error(ctx, s.value, `\`(${s.names.join(', ')})\` takes apart a tuple of ${s.names.length}, but the value is ${ty(t)}`);
       for (const name of s.names) {
-        const v = ctx.newLocal(name, ERR, { mutable: s.mutable });
+        const v = ctx.newLocal(name, ERR, { mutable: s.mutable, decl: this.binding(s, name, s.nameSpans ? s.nameSpans[s.names.indexOf(name)] : null) });
         ctx.scopes[ctx.scopes.length - 1].set(name, v);
         ctx.assigned.add(v);
       }
@@ -1177,7 +1193,7 @@ class Checker {
     const temp = ctx.temp(t);
     const out = [{ k: 'assign', target: { k: 'local', name: temp.cname, t }, e: value, line }];
     s.names.forEach((name, i) => {
-      const v = ctx.newLocal(name, t.items[i], { mutable: s.mutable });
+      const v = ctx.newLocal(name, t.items[i], { mutable: s.mutable, decl: this.binding(s, name, s.nameSpans ? s.nameSpans[i] : null) });
       ctx.scopes[ctx.scopes.length - 1].set(name, v);
       ctx.assigned.add(v);
       out.push({ k: 'assign', target: { k: 'local', name: v.cname, t: t.items[i] }, e: { k: 'tuple_get', e: { k: 'local', name: temp.cname, t }, i, t: prune(t.items[i]) }, line });
@@ -1255,7 +1271,7 @@ class Checker {
     lctx.self = ctx.self;
     lctx.inferring = ctx.inferring;
     const vars = params.map((p, i) => {
-      const v = lctx.newLocal(p.startsWith('$') ? 'it' : p, types[i], { isParam: true });
+      const v = lctx.newLocal(p.startsWith('$') ? 'it' : p, types[i], { isParam: true, decl: p.startsWith('$') ? null : this.binding(n, p, n.paramSpans ? n.paramSpans[i] : null) });
       lctx.locals.pop();
       lctx.scopes[0].set(p, v);
       lctx.assigned.add(v);
@@ -1480,7 +1496,7 @@ class Checker {
 
   /** declare the names a pattern binds without testing anything (after an error) */
   bindQuietly(p, ctx, scope) {
-    if (p.type === 'PBind' && !scope.has(p.name)) scope.set(p.name, ctx.newLocal(p.name, ERR, { isBinding: true }));
+    if (p.type === 'PBind' && !scope.has(p.name)) scope.set(p.name, ctx.newLocal(p.name, ERR, { isBinding: true, decl: p }));
     if (p.type === 'PVariant') p.args.forEach((a) => this.bindQuietly(a, ctx, scope));
     if (p.type === 'PTuple') p.items.forEach((a) => this.bindQuietly(a, ctx, scope));
   }
@@ -1499,7 +1515,7 @@ class Checker {
       case 'PBind': {
         if (scope.has(p.name)) this.error(ctx, p, `\`${p.name}\` is bound twice in this pattern`);
         if (this.variants.has(p.name)) this.warn(ctx, p, `\`${p.name}\` binds a new name`, `variants start with a capital letter; this is not \`${p.name}\``);
-        const v = ctx.newLocal(p.name, st, { isBinding: true });
+        const v = ctx.newLocal(p.name, st, { isBinding: true, decl: p });
         scope.set(p.name, v);
         return { k: 'bind', v: v.cname, e: subject, t: BOOL };
       }
@@ -1551,6 +1567,11 @@ class Checker {
           this.error(ctx, p, `\`${st.info.name}\` has no variant \`${p.name}\``, guess ? `did you mean \`${guess}\`?` : `its variants are ${st.info.variants.map((x) => '`' + x.name + '`').join(', ')}`);
           this.bindQuietly(p, ctx, scope);
           return no;
+        }
+        {
+          const at = p.enumName ? p.start + p.enumName.length + 1 : p.start;
+          this.ref(p, v.node, { start: at, end: at + p.name.length });
+          if (p.enumName) this.ref(this.binding(p, '$enum'), st.info.decl, { start: p.start, end: p.start + p.enumName.length });
         }
         if (p.args.length && p.args.length !== v.fields.length) {
           this.error(ctx, p, `\`${v.name}\` has ${v.fields.length} field${v.fields.length === 1 ? '' : 's'}, but the pattern has ${p.args.length}`);
@@ -1719,9 +1740,29 @@ class Checker {
     return prune(e.t).k === 'text' ? e : { k: 'show', e, t: TEXT };
   }
 
+  /** records that `node` (written at `span`) names the declaration `decl`; editors use it to go to, find and rename names */
+  ref(node, decl, span) {
+    if (!node || !decl || this.refs.has(node)) return;
+    this.refs.set(node, { decl, span: span || { start: node.start, end: node.end } });
+  }
+
+  /** the declaration of a name without a node of its own: loop variables, lambda parameters, `let (a, b)` */
+  binding(owner, name, span) {
+    let byName = this.bindingDecls.get(owner);
+    if (!byName) this.bindingDecls.set(owner, (byName = new Map()));
+    if (!byName.has(name)) byName.set(name, { type: 'Binding', name, nameSpan: span || null, owner });
+    return byName.get(name);
+  }
+
+  globalDecl(g) {
+    if (g.partOf) return this.binding(g.partOf, g.name, g.partOf.nameSpans ? g.partOf.nameSpans[g.partOf.names.indexOf(g.name)] : null);
+    return g.stmt;
+  }
+
   name(n, ctx, expected) {
     const v = ctx.lookup(n.name);
     if (v) {
+      this.ref(n, v.decl);
       if (v.captured && v.changes) {
         this.error(ctx, n, `a lambda cannot use \`${n.name}\` because it is a \`var\` that can change`, `copy its current value first: \`let ${n.name}_now = ${n.name}\`, then use that`);
         return { k: 'error', t: ERR };
@@ -1735,6 +1776,8 @@ class Checker {
       return { k: 'error', t: ERR };
     }
     if (g) {
+      // the hidden tuple behind a top-level `let (a, b)` is not a name in the code
+      if (!g.hiddenOf) this.ref(n, this.globalDecl(g));
       const t = this.globalType(g);
       if (ctx.kind === 'init') ctx.initOf.deps.add(g);
       else if (ctx.kind !== 'main') g.shared = true;
@@ -1747,10 +1790,14 @@ class Checker {
         this.error(ctx, n, `\`${n.name}\` is a variant of several enums`, `qualify it, like \`${vs[0].info.name}.${n.name}\``);
         return { k: 'error', t: ERR };
       }
+      this.ref(n, vs[0].node);
       return this.construct(vs[0], [], ctx, n);
     }
     if (CONSTANTS[n.name] !== undefined) return { k: 'float', v: CONSTANTS[n.name], t: FLOAT, name: n.name };
-    if (this.functions.has(n.name)) return this.fnRef(this.functions.get(n.name), n, ctx, expected);
+    if (this.functions.has(n.name)) {
+      this.ref(n, this.functions.get(n.name));
+      return this.fnRef(this.functions.get(n.name), n, ctx, expected);
+    }
     if (this.externs.has(n.name) || BUILTINS.has(n.name)) {
       this.error(ctx, n, `\`${n.name}\` is a function`, `call it: \`${n.name}(...)\``);
       return { k: 'error', t: ERR };
@@ -1800,7 +1847,11 @@ class Checker {
   field(n, ctx, line) {
     const owner = this.typeNamed(n.obj, ctx);
     if (owner) {
-      if (owner.kind === 'enum' && owner.variantMap.has(n.name)) return this.construct(owner.variantMap.get(n.name), [], ctx, n);
+      this.ref(n.obj, owner.decl);
+      if (owner.kind === 'enum' && owner.variantMap.has(n.name)) {
+        this.ref(n, owner.variantMap.get(n.name).node, n.nameSpan);
+        return this.construct(owner.variantMap.get(n.name), [], ctx, n);
+      }
       this.error(ctx, n, `\`${owner.name}.${n.name}\` is not a value`, owner.statics.has(n.name) ? `call it: \`${owner.name}.${n.name}(...)\`` : null);
       return { k: 'error', t: ERR };
     }
@@ -1830,6 +1881,7 @@ class Checker {
     }
     this.resolveRecord(t.info);
     const field = t.info.fieldMap.get(n.name);
+    if (field) this.ref(n, field.node, n.nameSpan);
     if (!field) {
       if (t.info.methods.has(n.name)) this.error(ctx, n, `\`${n.name}\` is a method`, `call it: \`.${n.name}()\``);
       else {
@@ -2287,7 +2339,8 @@ class Checker {
     const scope = new Map();
     const vars = params.map((p, i) => {
       if (!p.startsWith('$') && ctx.lookup(p)) this.error(ctx, node, `lambda parameter \`${p}\` hides another variable`, 'pick another name');
-      const v = ctx.newLocal(p.startsWith('$') ? 'it' : p, types[i], { isParam: true });
+      const decl = !p.startsWith('$') && node.type === 'Lambda' ? this.binding(node, p, node.paramSpans ? node.paramSpans[i] : null) : null;
+      const v = ctx.newLocal(p.startsWith('$') ? 'it' : p, types[i], { isParam: true, decl });
       scope.set(p, v);
       ctx.assigned.add(v);
       return v;
@@ -2311,15 +2364,25 @@ class Checker {
         skipArgs();
         return { k: 'error', t: isSoft(ft) ? ft : ERR };
       }
-      if (this.functions.has(name)) return this.userCall(this.functions.get(name), null, null, n, ctx);
-      if (this.externs.has(name)) return this.cCall(this.externs.get(name), n, ctx);
-      if (this.records.has(name)) return this.construct(this.records.get(name), n.args, ctx, n);
+      if (this.functions.has(name)) {
+        this.ref(callee, this.functions.get(name));
+        return this.userCall(this.functions.get(name), null, null, n, ctx);
+      }
+      if (this.externs.has(name)) {
+        this.ref(callee, this.externs.get(name).decl);
+        return this.cCall(this.externs.get(name), n, ctx);
+      }
+      if (this.records.has(name)) {
+        this.ref(callee, this.records.get(name).decl);
+        return this.construct(this.records.get(name), n.args, ctx, n);
+      }
       const vs = this.variants.get(name);
       if (vs) {
         if (vs.length > 1) {
           this.error(ctx, callee, `\`${name}\` is a variant of several enums`, `qualify it, like \`${vs[0].info.name}.${name}(...)\``);
           return { k: 'error', t: ERR };
         }
+        this.ref(callee, vs[0].node);
         return this.construct(vs[0], n.args, ctx, n);
       }
       if (BUILTINS.has(name)) return this.builtin(name, n, ctx, expected);
@@ -2339,9 +2402,16 @@ class Checker {
     if (callee.type === 'Field') {
       const owner = this.typeNamed(callee.obj, ctx);
       if (owner) {
-        if (owner.kind === 'enum' && owner.variantMap.has(callee.name)) return this.construct(owner.variantMap.get(callee.name), n.args, ctx, n);
+        this.ref(callee.obj, owner.decl);
+        if (owner.kind === 'enum' && owner.variantMap.has(callee.name)) {
+          this.ref(callee, owner.variantMap.get(callee.name).node, callee.nameSpan);
+          return this.construct(owner.variantMap.get(callee.name), n.args, ctx, n);
+        }
         const decl = owner.statics.get(callee.name);
-        if (decl) return this.userCall(decl, owner, null, n, ctx);
+        if (decl) {
+          this.ref(callee, decl, callee.nameSpan);
+          return this.userCall(decl, owner, null, n, ctx);
+        }
         skipArgs();
         if (owner.methods.has(callee.name)) this.error(ctx, callee, `\`${callee.name}\` is a method; call it on a value`, `like \`value.${callee.name}()\``);
         else this.error(ctx, callee, `\`${owner.name}\` has no function \`${callee.name}\``);
@@ -2364,6 +2434,7 @@ class Checker {
         const fnField = t.k === 'thing' && !decl && info.fieldMap && info.fieldMap.get(callee.name);
         if (fnField && prune(fnField.type).k === 'fn') {
           // a record field that holds a function
+          this.ref(callee, fnField.node, callee.nameSpan);
           return this.callValue({ k: 'field', obj, field: fnField, t: fnField.type, line: this.line(callee) }, n, ctx);
         }
         if (!decl) {
@@ -2376,6 +2447,7 @@ class Checker {
           }
           return { k: 'error', t: ERR };
         }
+        this.ref(callee, decl, callee.nameSpan);
         return this.userCall(decl, info, obj, n, ctx);
       }
       return this.builtinMethod(obj, t, callee, n, ctx);
