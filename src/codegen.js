@@ -52,6 +52,7 @@ function floatLiteral(v) {
   if (Number.isNaN(v)) return 'NAN';
   if (v === Infinity) return 'INFINITY';
   if (v === -Infinity) return '(-INFINITY)';
+  if (Object.is(v, -0)) return '(-0.0)';
   let s = String(v);
   if (!/[.eE]/.test(s)) s += '.0';
   return v < 0 ? `(${s})` : s;
