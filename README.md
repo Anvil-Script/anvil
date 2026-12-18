@@ -1,0 +1,91 @@
+# Anvil
+
+Anvil is a statically typed programming language that reads like Python and
+compiles to native code through C. Types are inferred and checked before the
+program runs, so mistakes are reported with the line and a suggested fix.
+
+```anvil
+type Item
+    name: str
+    price: float
+    qty: int = 1
+
+    fn total(self) -> float = self.price * self.qty
+
+let cart = [Item("pen", 1.5, qty: 4), Item("notebook", 3.25)]
+let total = cart |> map(.total()) |> sum
+print("{cart.len} items, total {total:.2}")
+```
+
+The full language is described in [docs/guide.md](docs/guide.md).
+
+## Speed
+
+These benchmarks were run on an Intel i5-8265U; [bench/results.md](bench/results.md) has the details.
+
+| Program | Anvil | C (gcc -O2) | Rust | Python 3 |
+|---|---:|---:|---:|---:|
+| mandelbrot | 42 ms | 41 ms | 42 ms | 4626 ms |
+| sieve | 17 ms | 12 ms | 13 ms | 1038 ms |
+| fib | 10 ms | 5 ms | 8 ms | 309 ms |
+
+These timings keep every safety check on: list bounds, integer overflow and
+division by zero. `--release` removes the overflow checks.
+
+## Install
+
+Requirements:
+
+- Node.js 20 or newer;
+- a C compiler (gcc or clang);
+- optionally, the Boehm garbage collector (`gc` on Arch, `libgc-dev` on Debian and Ubuntu).
+
+```sh
+git clone <this repository> anvil
+cd anvil
+npm install
+ln -s "$PWD/bin/anvil" ~/.local/bin/anvil
+```
+
+## Use
+
+| Command | What it does |
+|---|---|
+| `anvil run file.anvil` | compile and run |
+| `anvil build file.anvil [--release]` | write a standalone program |
+| `anvil check file.anvil` | report mistakes without running |
+| `anvil test file.anvil` | run the `test` blocks |
+| `anvil fmt file.anvil` | format the code |
+| `anvil edit [file.anvil]` | open the editor |
+| `anvil init name` | start a project with an `anvil.toml` |
+| `anvil add owner/repo` | add a package from a git repository |
+| `anvil lsp` | the language server, for other editors |
+
+Programs can call C libraries directly: see the C libraries section of the
+guide.
+
+## The editor
+
+`anvil edit` opens the Anvil editor. `desktop/build.sh` builds it as a
+native desktop app (GTK 4 and WebKitGTK).
+
+- The program is shown as a node graph and as code, side by side, and an
+  edit in either view updates the other.
+- Every panel can be hidden, and the layout is remembered.
+
+The editor has AI agents (Ctrl+I) that can explain, review and change the
+open program.
+
+- They run on Claude Opus 5.5 through your own Claude API account.
+- To sign in, run `ant auth login` (the Claude command line) or set
+  `ANTHROPIC_API_KEY`, then start the editor.
+- **Manage agents** edits each agent's instructions and effort level.
+
+VS Code, Neovim, Vim, Helix, Emacs and other editors are covered in
+[docs/editors.md](docs/editors.md).
+
+## License
+
+Anvil is open source under the [Apache License 2.0](LICENSE). It was created
+by Ionescu Teofil-Mihai. Anyone who distributes Anvil or a work based on it
+must keep the [NOTICE](NOTICE) file, which credits the author.
