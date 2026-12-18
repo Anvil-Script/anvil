@@ -1,0 +1,4 @@
+-- expect: `sign` can reach its end without returning a value
+fn sign(x: int) -> str
+    if x > 0
+        return "positive"

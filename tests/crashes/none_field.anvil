@@ -1,0 +1,8 @@
+-- expect: cannot read field `name` of `none`
+-- line: 8
+type User
+    name: str
+fn find(id: int) -> User?
+    return if id == 1 then User("ada") else none
+let u = find(2)
+print(u.name)

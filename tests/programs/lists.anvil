@@ -1,0 +1,35 @@
+-- lists: building, indexing, slicing, methods, sorting
+
+var xs = [5, 3, 8, 1]
+xs.push(9)
+xs.insert(0, 7)
+print(xs, xs.len, xs[0], xs[-1], xs.first, xs.last)
+print(xs.pop(), xs.remove_at(1), xs)
+print(xs.contains(8), 4 in xs, xs.index_of(8), xs.index_of(42))
+xs.remove(8)
+xs.sort()
+print(xs, sort([3, 1, 2]), reverse([1, 2, 3]), xs.copy() == xs)
+xs.reverse()
+print(xs, xs[1..], xs[..2], xs[0..4 by 2])
+
+var grid: [[int]] = []
+for r in 0..3
+    grid.push((0..3) |> map(c => r * 3 + c))
+print(grid, grid[1][2])
+grid[1][2] = 99
+print(grid[1])
+
+let words = ["pear", "fig", "banana", "kiwi"]
+print(sort(words), words |> sort_by(.len), words |> min_by(.len), words |> max_by(w => w.len))
+print([1, 2] + [3], [0] * 3, [] == [1][..0], [[1, 2], [3]].len)
+
+var stack: [str] = []
+stack.push("a")
+stack += ["b", "c"]
+stack.extend(["d"])
+print(stack, stack.is_empty, [1][1..].is_empty)
+stack.clear()
+print(stack.len)
+
+let nums = (1..=10) |> collect
+print(nums |> filter(n => n % 3 == 0), nums |> take(3), nums |> skip(8), min(nums), max(nums), sum(nums))

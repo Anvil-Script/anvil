@@ -1,0 +1,12 @@
+-- Count the primes below five million (sieve of Eratosthenes).
+let N = 5_000_000
+var is_prime = [true] * (N + 1)
+is_prime[0] = false
+is_prime[1] = false
+var i = 2
+while i * i <= N
+    if is_prime[i]
+        for j in i * i..=N by i
+            is_prime[j] = false
+    i += 1
+print(is_prime |> count(p => p))

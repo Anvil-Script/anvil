@@ -1,0 +1,39 @@
+-- todo.anvil: a small interactive program with commands as an enum
+
+enum Command
+    Add(text: str)
+    Done(index: int)
+    List
+    Quit
+    Unknown(input: str)
+
+type Task
+    text: str
+    done: bool = false
+
+fn parse(line: str) -> Command
+    let words = line.trim().split()
+    if words.is_empty
+        return Unknown("")
+    let rest = join(words |> skip(1), " ")
+    match words[0]
+        "add" => Add(rest)
+        "done" if rest.is_number() => Done(rest as int)
+        "list" | "ls" => List
+        "quit" | "exit" => Quit
+        _ => Unknown(line)
+
+var tasks: [Task] = []
+print("commands: add <text>, done <n>, list, quit")
+loop
+    match parse(prompt("> "))
+        Add(text) =>
+            tasks.push(Task(text))
+            print("added #{tasks.len}")
+        Done(n) if n >= 1 and n <= tasks.len => tasks[n - 1].done = true
+        Done(n) => print("no task #{n}")
+        List =>
+            for i, task in tasks
+                print("{i + 1}. [{if task.done then "x" else " "}] {task.text}")
+        Quit => break
+        Unknown(input) => print("unknown command: {input}")

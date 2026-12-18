@@ -1,0 +1,11 @@
+-- seeded randomness is reproducible
+seed_random(42)
+let a = (0..5) |> map(i => random_int(1, 6))
+seed_random(42)
+let b = (0..5) |> map(i => random_int(1, 6))
+print(a == b, a |> all(x => x >= 1 and x <= 6))
+let f = random_float()
+print(f >= 0.0 and f < 1.0)
+var deck = (1..=10) |> collect
+deck.shuffle()
+print(deck.len, sort(deck) == ((1..=10) |> collect), deck.pick() in deck)

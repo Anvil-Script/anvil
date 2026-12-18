@@ -1,0 +1,4 @@
+-- expect: unknown name `totl`
+-- expect: did you mean `total`?
+let total = 10
+print(totl)

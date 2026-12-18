@@ -1,0 +1,6 @@
+-- expect: `none` is not allowed here: `Item` always has a value
+-- expect: make the type optional: `Item?`
+type Item
+    name: str
+var it = Item("a")
+it = none

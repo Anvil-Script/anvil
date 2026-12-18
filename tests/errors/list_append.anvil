@@ -1,0 +1,4 @@
+-- expect: has no method `append`
+-- expect: use `.push(x)`
+var xs = [1]
+xs.append(2)

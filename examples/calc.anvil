@@ -1,0 +1,27 @@
+-- calc.anvil: a recursive enum, evaluated and printed with match
+
+enum Expr
+    Num(value: float)
+    Add(left: Expr, right: Expr)
+    Sub(left: Expr, right: Expr)
+    Mul(left: Expr, right: Expr)
+    Div(left: Expr, right: Expr)
+
+    fn eval(self) -> float
+        match self
+            Num(v)    => v
+            Add(a, b) => a.eval() + b.eval()
+            Sub(a, b) => a.eval() - b.eval()
+            Mul(a, b) => a.eval() * b.eval()
+            Div(a, b) => a.eval() / b.eval()
+
+    fn text(self) -> str
+        match self
+            Num(v)    => "{v}"
+            Add(a, b) => "({a.text()} + {b.text()})"
+            Sub(a, b) => "({a.text()} - {b.text()})"
+            Mul(a, b) => "{a.text()} * {b.text()}"
+            Div(a, b) => "{a.text()} / {b.text()}"
+
+let e = Div(Mul(Add(Num(1.0), Num(2.0)), Num(7.0)), Sub(Num(10.0), Num(4.0)))
+print("{e.text()} = {e.eval()}")

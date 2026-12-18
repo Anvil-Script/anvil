@@ -1,0 +1,3 @@
+-- expect: cannot apply `+` to `str` and `int`
+-- expect: interpolate instead
+print("total: " + 3)

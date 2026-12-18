@@ -1,0 +1,3 @@
+-- expect: cannot infer the element type of this list
+var xs = []
+print(xs.pop())

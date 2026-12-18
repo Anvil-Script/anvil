@@ -1,0 +1,4 @@
+-- expect: cannot assign to `limit`: it is declared with `let`
+-- expect: declare it with `var`
+let limit = 5
+limit = 6

@@ -1,0 +1,3 @@
+-- expect: cannot convert "4x" to `int`
+-- line: 3
+let n = "4x" as int

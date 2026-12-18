@@ -1,0 +1,9 @@
+-- expect: `Shape` has no variant `Triangle`
+enum Shape
+    Circle(r: float)
+    Square(s: float)
+fn f(s: Shape) -> float
+    match s
+        Circle(r) => r
+        Triangle(a) => a
+        _ => 0.0

@@ -1,0 +1,5 @@
+-- expect: match arms have different types: `str` and `int`
+let n = 2
+let v = match n
+    1 => "one"
+    _ => 0

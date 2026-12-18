@@ -1,0 +1,35 @@
+-- life.anvil: Conway's Game of Life, animated in the terminal
+
+let WIDTH = 48
+let HEIGHT = 20
+
+fn empty() -> [[bool]] = (0..HEIGHT) |> map(r => [false] * WIDTH)
+
+fn neighbours(grid: [[bool]], row: int, col: int) -> int
+    var count = 0
+    for dr in -1..=1
+        for dc in -1..=1
+            if (dr != 0 or dc != 0) and grid[(row + dr) % HEIGHT][(col + dc) % WIDTH]
+                count += 1
+    return count
+
+fn step(grid: [[bool]]) -> [[bool]]
+    var next = empty()
+    for r in 0..HEIGHT
+        for c in 0..WIDTH
+            let n = neighbours(grid, r, c)
+            next[r][c] = n == 3 or (grid[r][c] and n == 2)
+    return next
+
+var grid = empty()
+for cell in [[1, 2], [2, 3], [3, 1], [3, 2], [3, 3], [10, 20], [10, 21], [10, 22]]
+    grid[cell[0]][cell[1]] = true
+
+hide_cursor()
+for generation in 0..60
+    clear_screen()
+    for row in grid
+        print(row |> map(alive => if alive then "#" else ".") |> join(""))
+    grid = step(grid)
+    sleep(0.08)
+show_cursor()

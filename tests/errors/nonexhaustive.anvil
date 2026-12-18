@@ -1,0 +1,9 @@
+-- expect: non-exhaustive `match`: `Blue` not covered
+enum Color
+    Red
+    Green
+    Blue
+fn name(c: Color) -> str
+    return match c
+        Red => "red"
+        Green => "green"

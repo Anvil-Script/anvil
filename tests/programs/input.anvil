@@ -1,0 +1,11 @@
+-- reading input
+let name = prompt("name? ")
+let age = prompt("age? ") as int
+print("{name} will be {age + 1} next year")
+var lines = 0
+loop
+    let line = prompt()
+    if line == "end"
+        break
+    lines += 1
+print("read", lines, "lines")

@@ -1,0 +1,24 @@
+-- strings: methods, slicing, iteration, interpolation
+
+let s = "Hello, Anvil"
+print(s.len, s.upper(), s.lower(), s[0], s[-1], s[7..], s[..5], s[7..=8])
+print(s.contains("Anvil"), "lo" in s, s.starts_with("Hell"), s.ends_with("!"), s.find("l"), s.find("z"))
+print(s.replace("l", "L"), s.count("l"), "ab" * 3, "  trim me  ".trim() + "|")
+print("a,b,,c".split(","), "one two  three".split(), "x\ny\n".lines())
+print(join(["a", "b", "c"], "-"), join(["solo"]), "abc".chars(), "stressed".reversed())
+print("héllo wörld".len, "héllo"[1], "日本語"[1..], "👍👍".len)
+print("42".is_number(), "4x".is_number(), code("A"), char(97), char(0x263A))
+
+var out = ""
+for i, ch in "abc"
+    out += "{i}{ch} "
+print(out.trim())
+
+let name = "Ada"
+let items = [1, 2, 3]
+print("name: {name}, items: {items}, sum: {items |> sum}, nested: {"{name}!"}")
+print("braces: {{literal}} and \"quotes\" and tab[\t]")
+print("""multi
+  line "text"
+done""")
+print("b" > "a", "apple" < "banana", "Z" < "a", "abc" == "abc")

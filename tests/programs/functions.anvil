@@ -1,0 +1,48 @@
+-- functions: inference, generics, recursion, defaults, named arguments
+
+fn square(x) = x * x
+
+fn fib(n: int) -> int
+    if n < 2
+        return n
+    return fib(n - 1) + fib(n - 2)
+
+fn greet(name: str, greeting = "Hello", punct = "!") -> str = "{greeting}, {name}{punct}"
+
+fn largest(items)
+    var best = items[0]
+    for x in items
+        if x > best
+            best = x
+    return best
+
+fn classify(n: int) -> str
+    if n % 15 == 0
+        "fizzbuzz"
+    else if n % 3 == 0
+        "fizz"
+    else if n % 5 == 0
+        "buzz"
+    else
+        n as str
+
+fn is_even(n: int) -> bool = n == 0 or is_odd(n - 1)
+
+fn is_odd(n: int) -> bool = n != 0 and is_even(n - 1)
+
+fn count_down(n: int)
+    if n == 0
+        print("liftoff")
+        return
+    print(n, end: " ")
+    count_down(n - 1)
+
+fn pair_sum(a, b) = a + b
+
+print(square(7), square(1.5), fib(25))
+print(greet("Ada"), greet("Alan", greeting: "Hi"), greet(punct: "?", name: "Grace"))
+print(largest([3, 9, 2]), largest(["pear", "apple"]), largest([1.5, -2.0]))
+print((1..=15) |> map(classify) |> join(" "))
+print(is_even(10), is_odd(7), is_even(7))
+count_down(3)
+print(pair_sum(1, 2), pair_sum(1.5, 2), pair_sum("a", "b"), pair_sum([1], [2]))

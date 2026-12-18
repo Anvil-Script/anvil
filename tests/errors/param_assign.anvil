@@ -1,0 +1,3 @@
+-- expect: cannot assign to `n`: it is a parameter
+fn bump(n: int)
+    n += 1

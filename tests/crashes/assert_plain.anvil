@@ -1,0 +1,3 @@
+-- expect: assertion failed: 1 + 1 == 3
+-- line: 3
+assert 1 + 1 == 3

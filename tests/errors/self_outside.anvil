@@ -1,0 +1,2 @@
+-- expect: `self` is only available inside a method
+fn f() = self

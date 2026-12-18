@@ -1,0 +1,7 @@
+(2.0 + 3.0 * -4.0) = -10.0
+Add(left: Num(value: 2.0), right: Mul(left: Num(value: 3.0), right: Neg(inner: Num(value: 4.0))))
+Red stop; Green go; Yellow stop; Red stop; 
+true false Yellow [Red, Green]
+big circle 1.0
+square 2.0
+2 2

@@ -1,0 +1,8 @@
+Point(x: 3.0, y: 4.0) 5.0 Point(x: 0.0, y: 0.0) Point(x: 0.0, y: 2.0)
+Point(x: 4.0, y: 3.0) Point(x: 8.0, y: 6.0) true false
+ada: 75 after 2 deposits [50, 25]
+80 true
+10 0 false true
+4 Node(value: 3, next: Node(value: 2, next: Node(value: 1, next: none)))
+none true
+Point(x: 1.0, y: 1.0)

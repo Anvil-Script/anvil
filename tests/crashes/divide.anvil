@@ -1,0 +1,4 @@
+-- expect: division by zero
+-- line: 3
+fn ratio(a: int, b: int) -> int = a // b
+print(ratio(1, 0))

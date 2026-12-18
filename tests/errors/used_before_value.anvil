@@ -1,0 +1,8 @@
+-- expect: `x` is used before it has a value
+type Box
+    v: int
+fn f(flag: bool) -> int
+    var x: Box
+    if flag
+        x = Box(1)
+    return x.v

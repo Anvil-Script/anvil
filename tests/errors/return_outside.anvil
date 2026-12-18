@@ -1,0 +1,2 @@
+-- expect: `return` outside of a function
+return 3

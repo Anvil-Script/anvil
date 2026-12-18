@@ -1,0 +1,27 @@
+-- pipelines and lambdas
+
+type Item
+    name: str
+    price: float
+    qty: int = 1
+
+let items = [Item("pen", 1.5, qty: 3), Item("book", 12.0), Item("ink", 4.25, qty: 2)]
+
+let total = items |> map(i => i.price * i.qty) |> sum
+print("total {total:.2}")
+print(items |> filter(.qty > 1) |> map(.name))
+print(items |> sort_by(.price) |> map(.name) |> join(", "))
+print(items |> min_by(.price), items |> max_by(.qty))
+print(items |> any(.price > 10.0), items |> all(.qty >= 1), items |> count(.qty == 1))
+print(items |> find_index(.name == "ink"), items |> find_index(.name == "glue"))
+
+let squares = 1..=5 |> map(n => n * n)
+print(squares, squares |> fold(0, (acc, n) => acc + n), squares |> fold("", (s, n) => s + n as str))
+print("hello world" |> map(c => c.upper()) |> join(""), "a1b2" |> filter(c => c.is_number()))
+print(-3 |> abs, [3, 1, 2] |> sort |> reverse, 10 |> (x => x * 2), "anvil" |> .upper())
+(1..=3) |> each(n => print("item", n))
+
+let threshold = 2.0
+print(items |> filter(i => i.price > threshold) |> map(.name))
+let nested = [[1, 2], [3], []] |> map(xs => xs |> sum)
+print(nested)

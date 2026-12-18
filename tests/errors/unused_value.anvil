@@ -1,0 +1,3 @@
+-- expect: expression result is unused
+let x = 3
+x + 1

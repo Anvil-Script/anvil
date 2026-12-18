@@ -1,0 +1,37 @@
+-- bank.anvil: a type with methods, and an enum for results
+
+enum Outcome
+    Done(balance: float)
+    Declined(reason: str)
+
+type Account
+    owner: str
+    balance: float = 0.0
+    history: [str] = []
+
+    fn deposit(self, amount: float) -> Outcome
+        if amount <= 0.0
+            return Declined("deposits must be positive")
+        self.balance += amount
+        self.history.push("+{amount:.2}")
+        Done(self.balance)
+
+    fn withdraw(self, amount: float) -> Outcome
+        if amount > self.balance
+            self.history.push("declined {amount:.2}")
+            return Declined("insufficient funds")
+        self.balance -= amount
+        self.history.push("-{amount:.2}")
+        Done(self.balance)
+
+fn report(result: Outcome) -> str
+    return match result
+        Done(balance)    => "ok, balance {balance:.2}"
+        Declined(reason) => "declined: {reason}"
+
+let ada = Account("Ada")
+print(report(ada.deposit(120.0)))
+print(report(ada.withdraw(45.5)))
+print(report(ada.withdraw(500.0)))
+print(report(ada.deposit(-3.0)))
+print("{ada.owner}: {join(ada.history, ", ")}")

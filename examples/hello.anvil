@@ -1,0 +1,9 @@
+-- hello.anvil: the basics
+
+let name = prompt("What's your name? ").trim()
+let greeting = if name.is_empty then "Hello, stranger" else "Hello, {name}"
+print(greeting + "!")
+
+let langs = ["Anvil", "C", "Rust"]
+for i, lang in langs
+    print("{i + 1}. {lang}")

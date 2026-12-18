@@ -1,0 +1,2 @@
+-- expect: unclosed `(`
+print((1 + 2)

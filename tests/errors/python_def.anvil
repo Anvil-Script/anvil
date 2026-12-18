@@ -1,0 +1,4 @@
+-- expect: `def` is not an Anvil keyword
+-- expect: functions are declared with `fn`
+def area(r):
+    return r * r

@@ -1,0 +1,20 @@
+-- guess.anvil: random numbers, input and loops
+
+let secret = random_int(1, 100)
+var tries = 0
+print("I'm thinking of a number from 1 to 100.")
+
+loop
+    let text = prompt("Your guess: ").trim()
+    if not text.is_number()
+        print("Please enter a whole number.")
+        continue
+    let guess = text as int
+    tries += 1
+    if guess < secret
+        print("Higher.")
+    else if guess > secret
+        print("Lower.")
+    else
+        print(style("Got it in {tries} tries!", "green", "bold"))
+        break

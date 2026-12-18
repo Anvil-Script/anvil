@@ -1,0 +1,15 @@
+-- comments can hold a place where code will go later
+
+fn later()
+    -- to be written
+
+let x = 3
+if x > 5
+    -- nothing to do yet
+else
+    print("small")
+for i in 0..2
+    -- placeholder
+    -- (two lines)
+later()
+print("done")  -- a trailing comment

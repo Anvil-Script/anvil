@@ -1,0 +1,2 @@
+-- expect: lambdas can only be passed to collection functions
+let double = x => x * 2

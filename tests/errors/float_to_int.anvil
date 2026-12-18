@@ -1,0 +1,4 @@
+-- expect: mismatched types: expected `int`, found `float`
+-- expect: convert with `as int`
+var n = 1
+n = 2.5

@@ -1,0 +1,14 @@
+12 HELLO, ANVIL hello, anvil H l Anvil Hello An
+true true true false 2 -1
+HeLLo, AnviL 3 ababab trim me|
+["a", "b", "", "c"] ["one", "two", "three"] ["x", "y"]
+a-b-c solo ["a", "b", "c"] desserts
+11 é 本語 2
+true false 65 a ☺
+0a 1b 2c
+name: Ada, items: [1, 2, 3], sum: 6, nested: Ada!
+braces: {literal} and "quotes" and tab[	]
+multi
+  line "text"
+done
+true true true true

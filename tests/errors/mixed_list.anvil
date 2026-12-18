@@ -1,0 +1,2 @@
+-- expect: list elements must share a type
+let xs = [1, "two"]

@@ -1,0 +1,5 @@
+-- expect: `total` is already declared
+-- expect: to change it, assign without `let`
+var total = 0
+for x in [1, 2]
+    let total = total + x

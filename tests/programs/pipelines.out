@@ -1,0 +1,14 @@
+total 25.00
+["pen", "ink"]
+pen, ink, book
+Item(name: "pen", price: 1.5, qty: 3) Item(name: "pen", price: 1.5, qty: 3)
+true true 1
+2 -1
+[1, 4, 9, 16, 25] 55 1491625
+HELLO WORLD ["1", "2"]
+3 [3, 2, 1] 20 ANVIL
+item 1
+item 2
+item 3
+["book", "ink"]
+[3, 3, 0]

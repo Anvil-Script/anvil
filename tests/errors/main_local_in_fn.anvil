@@ -1,0 +1,4 @@
+-- expect: `count` is local to the top-level code
+for count in 0..3
+    print(count)
+fn show() = print(count)

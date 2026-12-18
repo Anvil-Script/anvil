@@ -1,0 +1,4 @@
+-- expect: key not found in map: "pear"
+-- line: 4
+let prices = {"apple": 3}
+print(prices["pear"])

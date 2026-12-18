@@ -1,0 +1,10 @@
+-- fizzbuzz.anvil: functions, match guards, pipelines
+
+fn label(n: int) -> str
+    match n
+        _ if n % 15 == 0 => "FizzBuzz"
+        _ if n % 3 == 0  => "Fizz"
+        _ if n % 5 == 0  => "Buzz"
+        _                => n as str
+
+1..=30 |> map(label) |> join(" ") |> print

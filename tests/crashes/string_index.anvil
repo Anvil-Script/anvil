@@ -1,0 +1,3 @@
+-- expect: index 9 is out of bounds for a string of length 5
+-- line: 3
+print("anvil"[9])

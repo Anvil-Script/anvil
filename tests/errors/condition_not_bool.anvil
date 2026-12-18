@@ -1,0 +1,5 @@
+-- expect: expected `bool`, found `[int]`
+-- expect: test emptiness with `.is_empty`
+let xs = [1]
+if xs
+    print(xs)

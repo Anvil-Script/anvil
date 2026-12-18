@@ -1,0 +1,4 @@
+-- expect: assertion failed: balance must not go negative
+-- line: 4
+let balance = -5
+assert balance >= 0, "balance must not go negative"

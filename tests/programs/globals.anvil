@@ -1,0 +1,19 @@
+-- top-level declarations are visible inside functions
+
+let LIMIT = 3
+var calls = 0
+var log: [str] = []
+
+fn record(msg: str)
+    calls += 1
+    log.push("{calls}: {msg}")
+
+fn within(n: int) -> bool = n <= LIMIT
+
+for i in 1..=5
+    if within(i)
+        record("step {i}")
+print(calls, log)
+calls = 0
+record("reset")
+print(log.last)

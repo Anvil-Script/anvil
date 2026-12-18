@@ -1,0 +1,2 @@
+-- expect: strings use double quotes
+print('hi')

@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anvil</title>
+<link rel="icon" href="/editor/assets/favicon-64.png">
+<link rel="stylesheet" href="/editor/css/editor.css">
+<!--ANVIL_CONFIG-->
+</head>
+<body>
+<div class="app" id="app">
+  <header class="titlebar">
+    <div class="tb-group">
+      <div class="brand" title="Anvil">
+        <svg viewBox="135 568 1411 858" aria-hidden="true"><path fill-rule="evenodd" d="M422 569H1310V962H422Z M477 626L572 663V683L477 720V702L546 673L477 646Z M591 725H695V744H591Z"/><path d="M135 646H373V884Z"/><path d="M1358 656L1546 765L1358 873Z"/><path d="M652 1010H1106V1060C1106 1080 1102 1174 1189 1245H569C656 1174 652 1080 652 1060Z"/><path d="M325 1295H1422V1426H325Z"/></svg>
+        <span>Anvil</span>
+      </div>
+      <div class="tb-sep"></div>
+      <button class="icon-btn" id="btn-new" data-tip="New file" data-keys="Alt+N"></button>
+      <button class="icon-btn" id="btn-open" data-tip="Open…" data-keys="Ctrl+O"></button>
+      <button class="icon-btn" id="btn-save" data-tip="Save" data-keys="Ctrl+S"></button>
+      <div class="tb-sep"></div>
+      <button class="icon-btn" id="btn-undo" data-tip="Undo" data-keys="Ctrl+Z"></button>
+      <button class="icon-btn" id="btn-redo" data-tip="Redo" data-keys="Ctrl+Shift+Z"></button>
+    </div>
+    <div class="tb-title" id="doc-title"><span class="doc-name" id="doc-name">untitled.anvil</span><span class="doc-dirty" id="doc-dirty" hidden>●</span></div>
+    <div class="tb-group tb-right">
+      <div class="segmented" role="group" aria-label="Views">
+        <button class="seg-toggle" id="tog-graph" aria-pressed="true" data-tip="Show or hide the graph" data-keys="Ctrl+1"><span>Graph</span></button>
+        <button class="seg-toggle" id="tog-code" aria-pressed="true" data-tip="Show or hide the code" data-keys="Ctrl+2"><span>Code</span></button>
+      </div>
+      <button class="icon-btn" id="btn-layout" data-tip="Layout and panels"></button>
+      <div class="tb-sep"></div>
+      <button class="icon-btn" id="btn-format" data-tip="Format document" data-keys="Ctrl+Shift+F"></button>
+      <button class="btn btn-primary" id="btn-run" data-tip="Run" data-keys="Ctrl+Enter"><span class="btn-icon"></span><span>Run</span></button>
+      <button class="btn" id="btn-stop" data-tip="Stop" hidden><span class="btn-icon"></span><span>Stop</span></button>
+    </div>
+  </header>
+
+  <div class="main">
+    <aside class="sidebar">
+      <div class="side-header">
+        <span>Outline</span>
+      </div>
+      <nav class="outline" id="outline" aria-label="Outline"></nav>
+    </aside>
+    <div class="splitter splitter-v" id="split-side" data-target="sidebar"></div>
+
+    <div class="content">
+      <div class="editors" id="editors" data-view="graph">
+        <section class="pane graph-pane" id="graph-pane">
+          <div class="pane-bar">
+            <div class="crumbs" id="crumbs"></div>
+            <div class="pane-actions">
+              <button class="icon-btn small" id="btn-add" data-tip="Add node" data-keys="Space"></button>
+              <button class="icon-btn small" id="btn-relayout" data-tip="Tidy layout"></button>
+              <button class="icon-btn small" id="btn-fit" data-tip="Fit to view" data-keys="F"></button>
+            </div>
+          </div>
+          <div class="graph-host" id="graph-host"></div>
+        </section>
+        <div class="splitter splitter-v" id="split-editors"></div>
+        <section class="pane code-pane" id="code-pane">
+          <div class="pane-bar">
+            <div class="crumbs"><span class="crumb-file" id="code-file">untitled.anvil</span></div>
+          </div>
+          <div class="code-host" id="code-host"></div>
+        </section>
+      </div>
+      <div class="splitter splitter-h" id="split-panel"></div>
+      <section class="panel" id="panel">
+        <div class="panel-tabs" role="tablist">
+          <button role="tab" class="panel-tab" data-panel="output">Output</button>
+          <button role="tab" class="panel-tab" id="tab-problems" data-panel="problems">Problems <span class="count" id="problem-count">0</span></button>
+          <div class="panel-spacer"></div>
+          <span class="run-status" id="run-status"></span>
+          <button class="icon-btn small" id="btn-clear" data-tip="Clear output"></button>
+          <button class="icon-btn small" id="btn-panel" data-tip="Hide panel" data-keys="Ctrl+J"></button>
+        </div>
+        <div class="panel-body" id="panel-output" data-panel="output"></div>
+        <div class="panel-body" id="panel-problems" data-panel="problems" hidden></div>
+      </section>
+    </div>
+  </div>
+
+  <footer class="statusbar">
+    <button class="status-item" id="status-problems"><span id="status-errors"></span><span id="status-warnings"></span></button>
+    <span class="status-item" id="status-scope"></span>
+    <span class="status-spacer"></span>
+    <span class="status-item" id="status-cursor"></span>
+    <span class="status-item" id="status-compiler"></span>
+    <span class="status-item" id="status-version"></span>
+  </footer>
+</div>
+<div class="tooltip" id="tooltip" role="tooltip" hidden></div>
+<script type="module" src="/editor/js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,3 @@
+-- expect: tab
+if true
+	print(1)

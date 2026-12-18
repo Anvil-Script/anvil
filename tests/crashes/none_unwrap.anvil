@@ -1,0 +1,6 @@
+-- expect: expected `User`, found `none`
+-- line: 6
+type User
+    name: str
+var maybe: User? = none
+let sure: User = maybe

@@ -1,0 +1,6 @@
+-- expect: non-exhaustive `match` expression
+-- expect: add a final `_ => ...` arm
+let n = 3
+let s = match n
+    1 => "one"
+    2 => "two"

@@ -1,0 +1,3 @@
+-- expect: unknown name `True`
+-- expect: booleans are written `true` and `false`
+let ok = True

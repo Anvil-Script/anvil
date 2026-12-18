@@ -1,0 +1,6 @@
+#!/bin/sh
+# Opens the Anvil editor; reuses the running one if there is one.
+if curl -s -o /dev/null --max-time 1 http://127.0.0.1:7878/; then
+  exec xdg-open http://127.0.0.1:7878/
+fi
+cd "$HOME" && exec node /home/teofil/anvil/bin/anvil edit "$@"

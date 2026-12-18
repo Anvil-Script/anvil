@@ -1,0 +1,68 @@
+-- records: fields, defaults, methods, static functions, optional values
+
+type Point
+    x: float = 0.0
+    y: float = 0.0
+
+    fn length(self) -> float = sqrt(self.x ** 2 + self.y ** 2)
+
+    fn move(self, dx: float, dy: float)
+        self.x += dx
+        self.y += dy
+
+    fn scaled(self, k: float) -> Point = Point(self.x * k, self.y * k)
+
+    fn origin() -> Point = Point()
+
+type Account
+    owner: str
+    balance: int = 0
+    history: [int] = []
+
+    fn deposit(self, amount: int)
+        assert amount > 0, "deposits must be positive"
+        self.balance += amount
+        self.history.push(amount)
+
+    fn summary(self) -> str = "{self.owner}: {self.balance} after {self.history.len} deposits"
+
+type Node
+    value: int
+    next: Node? = none
+
+fn build(n: int) -> Node?
+    var head: Node? = none
+    for i in 1..=n
+        head = Node(i, head)
+    return head
+
+fn total(list: Node?) -> int
+    var sum = 0
+    var cur = list
+    while cur is not none
+        sum += cur.value
+        cur = cur.next
+    return sum
+
+var p = Point(3.0, 4.0)
+print(p, p.length(), Point.origin(), Point(y: 2.0))
+p.move(1.0, -1.0)
+print(p, p.scaled(2.0), p == Point(4.0, 3.0), p == Point.origin())
+
+let acc = Account("ada")
+acc.deposit(50)
+acc.deposit(25)
+print(acc.summary(), acc.history)
+let alias = acc
+alias.deposit(5)
+print(acc.balance, acc == alias)
+
+let list = build(4)
+print(total(list), total(none), list is none, build(0) is none)
+if list is not none
+    print(list.value, list.next)
+
+var maybe: Point? = none
+print(maybe, maybe == none)
+maybe = Point(1.0, 1.0)
+print(maybe)

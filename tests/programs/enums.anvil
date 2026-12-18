@@ -1,0 +1,62 @@
+-- enums with payloads, match, exhaustiveness, recursion
+
+enum Expr
+    Num(value: float)
+    Add(left: Expr, right: Expr)
+    Mul(left: Expr, right: Expr)
+    Neg(inner: Expr)
+
+    fn eval(self) -> float
+        match self
+            Num(v) => v
+            Add(a, b) => a.eval() + b.eval()
+            Mul(a, b) => a.eval() * b.eval()
+            Neg(e) => -e.eval()
+
+    fn show(self) -> str
+        return match self
+            Num(v) => "{v}"
+            Add(a, b) => "({a.show()} + {b.show()})"
+            Mul(a, b) => "{a.show()} * {b.show()}"
+            Neg(e) => "-{e.show()}"
+
+enum Light
+    Red
+    Yellow
+    Green
+
+fn next(l: Light) -> Light
+    match l
+        Red => Green
+        Green => Yellow
+        Yellow => Red
+
+fn describe(l: Light) -> str
+    return match l
+        Red | Yellow => "stop"
+        Green => "go"
+
+let e = Add(Num(2.0), Mul(Num(3.0), Neg(Num(4.0))))
+print(e.show(), "=", e.eval())
+print(e)
+
+var light = Red
+for i in 0..4
+    print(light, describe(light), end: "; ")
+    light = next(light)
+print()
+print(Red == Red, Red == Green, Light.Yellow, [Red, Green])
+
+enum Shape
+    Circle(r: float)
+    Square(side: float)
+
+let shapes = [Circle(1.0), Square(2.0), Circle(0.5)]
+var circles = 0
+for s in shapes
+    if s is Circle(r) and r >= 1.0
+        print("big circle", r)
+    match s
+        Circle(_) => circles += 1
+        Square(side) => print("square", side)
+print(circles, shapes |> count(s => s is Circle(_)))

@@ -1,0 +1,1 @@
+{ "name": "anvil-ui-tests", "private": true, "type": "module", "description": "Drives the Anvil editor in Firefox for screenshots and checks.", "dependencies": { "puppeteer-core": "^24.0.0" } }

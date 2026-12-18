@@ -1,0 +1,21 @@
+-- primes.anvil: a sieve, then a few pipelines over the result
+
+fn sieve(limit: int) -> [int]
+    var composite = [false] * (limit + 1)
+    var primes: [int] = []
+    for n in 2..=limit
+        if composite[n]
+            continue
+        primes.push(n)
+        for multiple in n * n..=limit by n
+            composite[multiple] = true
+    return primes
+
+let primes = sieve(100000)
+print("{primes.len} primes below 100000; the last is {primes.last}")
+
+let twins = (0..primes.len - 1) |> count(i => primes[i + 1] - primes[i] == 2)
+print("{twins} twin prime pairs")
+
+let gaps = (1..primes.len) |> map(i => primes[i] - primes[i - 1])
+print("largest gap: {max(gaps)}")

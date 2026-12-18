@@ -1,0 +1,4 @@
+-- expect: pop from an empty list
+-- line: 4
+var stack: [int] = []
+print(stack.pop())

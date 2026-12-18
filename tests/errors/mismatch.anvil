@@ -1,0 +1,3 @@
+-- expect: mismatched types: expected `int`, found `str`
+var count = 0
+count = "three"

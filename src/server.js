@@ -1,0 +1,349 @@
+// `anvil edit`: serves the editor on 127.0.0.1 and runs programs for it.
+//
+// Safety: the server only listens on the loopback address, rejects requests
+// whose Host isn't this server (DNS rebinding), and every API call must carry a
+// random per-session token that only the editor page knows.
+
+import http from 'node:http';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { spawn } from 'node:child_process';
+import { StringDecoder } from 'node:string_decoder';
+import { readFileSync, writeFileSync, existsSync, statSync, readdirSync, mkdirSync } from 'node:fs';
+import { join, resolve, dirname, basename, extname, sep } from 'node:path';
+import { homedir } from 'node:os';
+import { compile, VERSION } from './compiler.js';
+import { buildC, compilerInfo, ROOT } from './build.js';
+import { loadProgram } from './modules.js';
+
+const EDITOR_DIR = join(ROOT, 'editor');
+const SRC_DIR = join(ROOT, 'src');
+const EXAMPLES_DIR = join(ROOT, 'examples');
+const BROWSER_SRC = new Set(['lexer.js', 'parser.js', 'printer.js', 'types.js', 'checker.js', 'codegen.js', 'compiler.js']);
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.woff2': 'font/woff2',
+  '.json': 'application/json; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
+};
+const OUTPUT_LIMIT = 8 * 1024 * 1024;
+
+const configDir = () => join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'anvil');
+
+function readRecent() {
+  try {
+    return JSON.parse(readFileSync(join(configDir(), 'recent.json'), 'utf8')).filter((p) => typeof p === 'string' && existsSync(p));
+  } catch {
+    return [];
+  }
+}
+
+function remember(path) {
+  const list = [path, ...readRecent().filter((p) => p !== path)].slice(0, 12);
+  try {
+    mkdirSync(configDir(), { recursive: true });
+    writeFileSync(join(configDir(), 'recent.json'), JSON.stringify(list, null, 2));
+  } catch {
+    // remembering is a nicety
+  }
+}
+
+function examples() {
+  if (!existsSync(EXAMPLES_DIR)) return [];
+  return readdirSync(EXAMPLES_DIR)
+    .filter((f) => f.endsWith('.anvil'))
+    .sort()
+    .map((f) => {
+      const src = readFileSync(join(EXAMPLES_DIR, f), 'utf8');
+      // the first comment reads "-- name.anvil: what it shows"
+      const first = (src.split('\n').find((l) => l.startsWith('--')) || '').replace(/^--\s*/, '');
+      const about = first.includes(':') ? first.slice(first.indexOf(':') + 1).trim() : '';
+      return { name: f.replace(/\.anvil$/, ''), title: f, about, lines: src.split('\n').length };
+    });
+}
+
+function anvilPath(p, base) {
+  if (typeof p !== 'string' || !p.trim()) throw Object.assign(new Error('no file name given'), { status: 400 });
+  let full = resolve(base || process.cwd(), p.trim().replace(/^~(?=$|\/)/, homedir()));
+  if (extname(full) === '') full += '.anvil';
+  if (extname(full) !== '.anvil') throw Object.assign(new Error('only .anvil files can be opened'), { status: 400 });
+  return full;
+}
+
+function plainDiagnostics(list) {
+  return list.map((d) => ({ severity: d.severity, message: d.message, hint: d.hint, start: d.start, end: d.end, file: d.file || null }));
+}
+
+export async function startEditor({ file = null, open = true, port = 7878 } = {}) {
+  const token = randomBytes(24).toString('hex');
+  const runs = new Map();
+  let current = file ? anvilPath(file) : null;
+  let listenPort = port;
+
+  if (current && !existsSync(current)) {
+    // `anvil edit new.anvil` makes the file
+    writeFileSync(current, '-- ' + basename(current) + '\n\nprint("Hello from Anvil!")\n');
+  }
+  if (current) remember(current);
+
+  const send = (res, status, body, type = 'application/json; charset=utf-8') => {
+    const data = typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body);
+    res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+    res.end(data);
+  };
+
+  const readBody = (req) =>
+    new Promise((ok, fail) => {
+      let size = 0;
+      const chunks = [];
+      req.on('data', (c) => {
+        size += c.length;
+        if (size > 5 * 1024 * 1024) {
+          fail(Object.assign(new Error('Request too large'), { status: 413 }));
+          req.destroy();
+        } else chunks.push(c);
+      });
+      req.on('end', () => {
+        try {
+          ok(chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {});
+        } catch {
+          fail(Object.assign(new Error('Bad JSON'), { status: 400 }));
+        }
+      });
+      req.on('error', fail);
+    });
+
+  const serveFile = (res, base, rel) => {
+    const full = resolve(base, '.' + sep + rel);
+    if (!full.startsWith(base + sep) || !existsSync(full) || !statSync(full).isFile()) return send(res, 404, 'Not found', 'text/plain');
+    send(res, 200, readFileSync(full), MIME[extname(full)] || 'application/octet-stream');
+  };
+
+  const page = () => {
+    const html = readFileSync(join(EDITOR_DIR, 'index.html'), 'utf8');
+    const info = compilerInfo();
+    const config = {
+      token,
+      version: VERSION,
+      file: current,
+      cwd: process.cwd(),
+      home: homedir(),
+      compiler: info.cc ? `${info.cc} ${(info.version.match(/\d+\.\d+(\.\d+)?/) || [''])[0]}`.trim() : null,
+      gc: info.gc,
+    };
+    const script = `<script>window.ANVIL_CONFIG = ${JSON.stringify(config).replace(/</g, '\\u003c')};</script>`;
+    return html.replace('<!--ANVIL_CONFIG-->', script);
+  };
+
+  const startRun = async (body) => {
+    const source = String(body.source ?? '');
+    const path = body.path ? anvilPath(body.path) : null;
+    const name = path ? basename(path) : 'untitled.anvil';
+    const loaded = loadProgram(path || join(process.cwd(), name), source);
+    if (loaded.error) return { ok: false, diagnostics: plainDiagnostics([loaded.error]) };
+    const result = compile(loaded.src, { file: name, files: loaded.files, program: loaded.program });
+    const diagnostics = loaded.mapDiagnostics ? loaded.mapDiagnostics(result.diagnostics) : result.diagnostics;
+    if (!result.ok) return { ok: false, diagnostics: plainDiagnostics(diagnostics) };
+    const t0 = Date.now();
+    let built;
+    try {
+      built = buildC(result.c, {});
+    } catch (error) {
+      return { ok: false, error: error.message };
+    }
+    const id = randomBytes(8).toString('hex');
+    const child = spawn(built.path, [], {
+      cwd: path ? dirname(path) : process.cwd(),
+      env: { ...process.env, ANVIL_EDITOR: '1', TERM: 'xterm-256color', COLUMNS: '100', LINES: '40', NO_COLOR: '' },
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+    const run = { id, child, events: [], listeners: new Set(), done: false, started: Date.now(), bytes: 0 };
+    runs.set(id, run);
+    const emit = (event) => {
+      run.events.push(event);
+      for (const fn of run.listeners) fn(event);
+    };
+    const outDecoder = new StringDecoder('utf8');
+    const errDecoder = new StringDecoder('utf8');
+    const limit = (n) => {
+      run.bytes += n;
+      if (run.bytes > OUTPUT_LIMIT && !run.limited) {
+        run.limited = true;
+        emit({ type: 'note', text: 'output limit reached (8 MB); the program was stopped' });
+        child.kill('SIGKILL');
+      }
+      return !run.limited;
+    };
+    child.stdout.on('data', (chunk) => {
+      if (limit(chunk.length)) emit({ type: 'out', data: outDecoder.write(chunk) });
+    });
+    let errBuffer = '';
+    child.stderr.on('data', (chunk) => {
+      if (!limit(chunk.length)) return;
+      errBuffer += errDecoder.write(chunk);
+      // markers from the runtime: \x1b]anvil;ask\x07 and \x1b]anvil;crash;LINE\x07
+      let match;
+      const marker = /\x1b\]anvil;(ask|crash;(\d+))\x07/;
+      while ((match = marker.exec(errBuffer))) {
+        if (match.index > 0) emit({ type: 'err', data: errBuffer.slice(0, match.index) });
+        if (match[1] === 'ask') emit({ type: 'ask' });
+        else emit({ type: 'crash', line: Number(match[2]) });
+        errBuffer = errBuffer.slice(match.index + match[0].length);
+      }
+      // keep a partial marker for the next chunk
+      const partial = errBuffer.lastIndexOf('\x1b]');
+      const flushTo = partial >= 0 && !errBuffer.includes('\x07', partial) ? partial : errBuffer.length;
+      if (flushTo > 0) {
+        emit({ type: 'err', data: errBuffer.slice(0, flushTo) });
+        errBuffer = errBuffer.slice(flushTo);
+      }
+    });
+    child.on('error', (error) => emit({ type: 'note', text: `could not start the program: ${error.message}` }));
+    child.on('close', (code, signal) => {
+      if (errBuffer) emit({ type: 'err', data: errBuffer });
+      run.done = true;
+      emit({ type: 'exit', code, signal, ms: Date.now() - run.started });
+      setTimeout(() => runs.delete(id), 60_000);
+    });
+    child.stdin.on('error', () => {});
+    return { ok: true, id, build: { cached: built.cached, ms: Date.now() - t0 } };
+  };
+
+  const api = async (req, res, url) => {
+    const given = Buffer.from(String(req.headers['x-anvil-token'] || ''));
+    const expected = Buffer.from(token);
+    if (given.length !== expected.length || !timingSafeEqual(given, expected)) return send(res, 403, { error: 'Missing or wrong token' });
+    const route = `${req.method} ${url.pathname}`;
+    const runMatch = url.pathname.match(/^\/api\/run\/([0-9a-f]{16})\/(events|input|stop)$/);
+    if (runMatch) {
+      const run = runs.get(runMatch[1]);
+      if (!run) return send(res, 404, { error: 'no such run' });
+      if (runMatch[2] === 'events' && req.method === 'GET') {
+        res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
+        const write = (event) => {
+          res.write(`data: ${JSON.stringify(event)}\n\n`);
+          if (event.type === 'exit') res.end();
+        };
+        for (const event of run.events) write(event);
+        if (run.done) return;
+        run.listeners.add(write);
+        req.on('close', () => {
+          run.listeners.delete(write);
+          if (!run.done) run.child.kill('SIGKILL'); // the page went away
+        });
+        return;
+      }
+      if (runMatch[2] === 'input' && req.method === 'POST') {
+        const body = await readBody(req);
+        if (!run.done && run.child.stdin.writable) run.child.stdin.write(String(body.text ?? ''));
+        return send(res, 200, { ok: true });
+      }
+      if (runMatch[2] === 'stop' && req.method === 'POST') {
+        if (!run.done) {
+          run.child.kill('SIGTERM');
+          setTimeout(() => !run.done && run.child.kill('SIGKILL'), 800);
+        }
+        return send(res, 200, { ok: true });
+      }
+      return send(res, 405, { error: 'Method not allowed' });
+    }
+    switch (route) {
+      case 'GET /api/state': {
+        const source = current && existsSync(current) ? readFileSync(current, 'utf8') : null;
+        return send(res, 200, { file: current, source, recent: readRecent(), examples: examples() });
+      }
+      case 'POST /api/open': {
+        const body = await readBody(req);
+        const path = anvilPath(body.path, body.base);
+        if (!existsSync(path)) return send(res, 404, { error: `no such file: ${path}` });
+        current = path;
+        remember(path);
+        return send(res, 200, { path, source: readFileSync(path, 'utf8') });
+      }
+      case 'POST /api/save': {
+        const body = await readBody(req);
+        const path = anvilPath(body.path, body.base);
+        if (body.mustBeNew && existsSync(path)) return send(res, 409, { error: `${basename(path)} already exists` });
+        mkdirSync(dirname(path), { recursive: true });
+        writeFileSync(path, String(body.source ?? ''));
+        current = path;
+        remember(path);
+        return send(res, 200, { path });
+      }
+      case 'GET /api/example': {
+        const name = url.searchParams.get('name') || '';
+        const full = join(EXAMPLES_DIR, basename(name) + '.anvil');
+        if (!existsSync(full)) return send(res, 404, { error: 'no such example' });
+        return send(res, 200, { name, source: readFileSync(full, 'utf8') });
+      }
+      case 'GET /api/browse': {
+        const dir = resolve(url.searchParams.get('dir') || (current ? dirname(current) : process.cwd()));
+        if (!existsSync(dir) || !statSync(dir).isDirectory()) return send(res, 404, { error: 'no such folder' });
+        const entries = readdirSync(dir, { withFileTypes: true })
+          .filter((e) => !e.name.startsWith('.') && (e.isDirectory() || e.name.endsWith('.anvil')))
+          .map((e) => ({ name: e.name, dir: e.isDirectory() }))
+          .sort((a, b) => (a.dir === b.dir ? a.name.localeCompare(b.name) : a.dir ? -1 : 1));
+        return send(res, 200, { dir, parent: dirname(dir) !== dir ? dirname(dir) : null, entries });
+      }
+      case 'POST /api/run':
+        return send(res, 200, await startRun(await readBody(req)));
+    }
+    send(res, 404, { error: 'Unknown API call' });
+  };
+
+  const server = http.createServer(async (req, res) => {
+    try {
+      const host = String(req.headers.host || '');
+      if (host !== `127.0.0.1:${listenPort}` && host !== `localhost:${listenPort}`) return send(res, 403, 'Forbidden', 'text/plain');
+      const url = new URL(req.url, `http://${host}`);
+      if (url.pathname.startsWith('/api/')) return await api(req, res, url);
+      if (req.method !== 'GET') return send(res, 405, 'Method not allowed', 'text/plain');
+      if (url.pathname === '/' || url.pathname === '/index.html') return send(res, 200, page(), MIME['.html']);
+      if (url.pathname === '/favicon.ico') return serveFile(res, EDITOR_DIR, 'assets/favicon-64.png');
+      if (url.pathname.startsWith('/editor/')) return serveFile(res, EDITOR_DIR, decodeURIComponent(url.pathname.slice('/editor/'.length)));
+      if (url.pathname.startsWith('/src/')) {
+        const name = url.pathname.slice('/src/'.length);
+        if (!BROWSER_SRC.has(name)) return send(res, 404, 'Not found', 'text/plain');
+        return serveFile(res, SRC_DIR, name);
+      }
+      send(res, 404, 'Not found', 'text/plain');
+    } catch (error) {
+      if (!res.headersSent) send(res, error.status || 500, { error: error.message });
+    }
+  });
+
+  await new Promise((ok, fail) => {
+    server.once('error', (error) => {
+      if (error.code === 'EADDRINUSE' && listenPort !== 0) {
+        listenPort = 0;
+        server.listen(0, '127.0.0.1', ok);
+      } else fail(error);
+    });
+    server.listen(listenPort, '127.0.0.1', ok);
+  });
+  listenPort = server.address().port;
+  const url = `http://127.0.0.1:${listenPort}/`;
+  const bold = (s) => (process.stdout.isTTY ? `\x1b[1m${s}\x1b[0m` : s);
+  console.log(`${bold('Anvil editor')} is running at ${url}`);
+  console.log(current ? `Editing ${current}` : 'No file open; use Open or pick an example.');
+  console.log('Press Ctrl+C to stop.');
+  if (open) {
+    const opener = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'start' : 'xdg-open';
+    const child = spawn(opener, [url], { stdio: 'ignore', detached: true });
+    child.on('error', () => console.log(`Open ${url} in your browser.`));
+    child.unref();
+  }
+  const stop = () => {
+    for (const run of runs.values()) if (!run.done) run.child.kill('SIGKILL');
+    server.close();
+    process.exit(0);
+  };
+  process.on('SIGINT', stop);
+  process.on('SIGTERM', stop);
+  return { server, url, token, port: listenPort };
+}

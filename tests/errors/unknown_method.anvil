@@ -1,0 +1,3 @@
+-- expect: `str` has no method `uper`
+-- expect: did you mean `.upper`?
+print("x".uper())
