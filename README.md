@@ -17,7 +17,7 @@ let total = cart |> map(.total()) |> sum
 print("{cart.len} items, total {total:.2}")
 ```
 
-The full language is described in [docs/guide.md](docs/guide.md).
+The full language is described in [docs/guide.md](docs/guide.md). Website: https://anvil-script.github.io/anvil/
 
 ## Speed
 
