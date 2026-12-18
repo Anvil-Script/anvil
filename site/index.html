@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anvil: a readable language that compiles to native code</title>
+<meta name="description" content="Anvil is a statically typed programming language that reads like Python and compiles to native code through C. With Anvil IDE, a graph and code editor.">
+<link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+<style>
+@font-face { font-family: 'Inter'; src: url('assets/inter-latin-wght-normal.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: 'JetBrains Mono'; src: url('assets/jetbrains-mono-latin-wght-normal.woff2') format('woff2'); font-weight: 100 800; font-display: swap; }
+:root {
+  --black: #000; --white: #fff;
+  --ink: #000; --muted: #5c5c5c; --faint: #8a8a8a; --line: #e6e6e6; --tint: #f5f5f5;
+  --sans: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  --w: 1120px;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { margin: 0; background: var(--white); color: var(--ink); font: 16px/1.6 var(--sans); -webkit-font-smoothing: antialiased; }
+a { color: inherit; }
+code, pre { font-family: var(--mono); font-variant-ligatures: none; }
+.wrap { max-width: var(--w); margin: 0 auto; padding: 0 28px; }
+
+/* header */
+header { position: sticky; top: 0; z-index: 10; background: rgba(255,255,255,.88); backdrop-filter: saturate(1.2) blur(10px); border-bottom: 1px solid var(--line); }
+header .wrap { display: flex; align-items: center; height: 60px; gap: 32px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 650; letter-spacing: -.01em; text-decoration: none; }
+.brand svg { width: 30px; height: 18px; }
+nav { display: flex; gap: 26px; margin-left: auto; font-size: 14px; }
+nav a { text-decoration: none; color: var(--muted); }
+nav a:hover { color: var(--ink); }
+.gh { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px; border: 1px solid var(--ink); border-radius: 999px; font-size: 14px; font-weight: 550; text-decoration: none; }
+.gh:hover { background: var(--ink); color: var(--white); }
+
+/* hero */
+.hero { padding: 120px 0 96px; border-bottom: 1px solid var(--line); }
+.eyebrow { font: 500 12px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+h1 { font-size: clamp(44px, 7vw, 84px); line-height: 1.02; letter-spacing: -.045em; font-weight: 700; margin: 22px 0 24px; max-width: 13ch; }
+.lead { font-size: 20px; line-height: 1.55; color: var(--muted); max-width: 40ch; margin: 0; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 40px; }
+.btn { display: inline-flex; align-items: center; height: 46px; padding: 0 22px; border-radius: 999px; font-weight: 550; text-decoration: none; border: 1px solid var(--ink); }
+.btn.primary { background: var(--ink); color: var(--white); }
+.btn.primary:hover { background: #222; }
+.btn:not(.primary):hover { background: var(--tint); }
+.install { margin-top: 56px; display: inline-flex; align-items: center; gap: 14px; padding: 12px 14px 12px 18px; border: 1px solid var(--line); border-radius: 12px; font: 14px var(--mono); }
+.install .prompt { color: var(--faint); user-select: none; }
+.install button { border: 0; background: var(--tint); border-radius: 8px; height: 30px; padding: 0 12px; font: 500 12px var(--sans); cursor: pointer; }
+.install button:hover { background: var(--line); }
+
+/* sections */
+section { padding: 112px 0; border-bottom: 1px solid var(--line); }
+h2 { font-size: clamp(32px, 4.4vw, 48px); line-height: 1.08; letter-spacing: -.035em; font-weight: 700; margin: 16px 0 18px; max-width: 18ch; }
+.intro { font-size: 18px; color: var(--muted); max-width: 56ch; margin: 0 0 56px; }
+.split { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); gap: 56px; align-items: start; }
+
+/* code */
+.code { background: var(--black); color: var(--white); border-radius: 14px; overflow: hidden; }
+.code .bar { display: flex; align-items: center; justify-content: space-between; height: 40px; padding: 0 18px; border-bottom: 1px solid #222; font: 12px var(--mono); color: #9a9a9a; }
+.code pre { margin: 0; padding: 22px 24px 26px; font-size: 13.5px; line-height: 1.7; overflow-x: auto; }
+.k { font-weight: 700; }
+.c { color: #8c8c8c; font-style: italic; }
+.s { color: #cfcfcf; }
+.t { text-decoration: underline; text-decoration-color: #555; text-underline-offset: 3px; }
+.out { border-top: 1px solid #222; padding: 16px 24px 20px; font: 13px/1.6 var(--mono); color: #bdbdbd; }
+.out b { color: var(--white); font-weight: 500; }
+
+.features { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--ink); }
+.feature { padding: 22px 22px 24px 0; border-bottom: 1px solid var(--line); }
+.feature:nth-child(odd) { padding-right: 28px; }
+.feature:nth-child(even) { padding-left: 28px; border-left: 1px solid var(--line); }
+.feature h3 { font-size: 16px; margin: 0 0 6px; letter-spacing: -.01em; }
+.feature p { margin: 0; color: var(--muted); font-size: 14.5px; line-height: 1.55; }
+
+.errors { margin-top: 72px; display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 56px; align-items: center; }
+.errors h3 { font-size: 26px; letter-spacing: -.025em; margin: 0 0 12px; }
+.errors p { color: var(--muted); margin: 0; }
+
+/* ide */
+.dark { background: var(--black); color: var(--white); border-bottom: 0; }
+.dark .eyebrow, .dark .intro { color: #a3a3a3; }
+.shot { border: 1px solid #2a2a2a; border-radius: 14px; overflow: hidden; box-shadow: 0 40px 120px rgba(255,255,255,.06); }
+.shot img { display: block; width: 100%; height: auto; }
+.ide-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; margin-top: 56px; border-top: 1px solid #333; }
+.ide-grid div { padding: 22px 24px 0 0; }
+.ide-grid h3 { font-size: 15px; margin: 0 0 6px; }
+.ide-grid p { margin: 0; font-size: 14px; color: #a3a3a3; line-height: 1.55; }
+
+/* benchmarks */
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--ink); border-bottom: 1px solid var(--line); margin-bottom: 72px; }
+.stat { padding: 28px 24px 30px 0; }
+.stat + .stat { padding-left: 24px; border-left: 1px solid var(--line); }
+.stat .n { font-size: 44px; font-weight: 700; letter-spacing: -.04em; line-height: 1; font-variant-numeric: tabular-nums; }
+.stat .l { margin-top: 10px; color: var(--muted); font-size: 14px; }
+.group-title { font: 500 12px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; }
+.charts { display: grid; grid-template-columns: 1fr 1fr; gap: 0 56px; margin-bottom: 64px; }
+.chart { padding: 28px 0 30px; border-top: 1px solid var(--line); }
+.chart h3 { margin: 0; font-size: 17px; letter-spacing: -.015em; }
+.chart .desc { margin: 4px 0 18px; color: var(--muted); font-size: 14px; }
+.row { display: grid; grid-template-columns: 96px 1fr 72px; align-items: center; gap: 12px; height: 26px; font-size: 13px; }
+.row .name { color: var(--muted); white-space: nowrap; }
+.row.anvil .name { color: var(--ink); font-weight: 600; }
+.track { position: relative; height: 26px; }
+.fill { position: absolute; left: 0; top: 7px; height: 12px; border-radius: 0 4px 4px 0; background: #c4c4c4; min-width: 2px; transition: background .12s; }
+.row.anvil .fill { background: var(--ink); }
+.row:hover .fill { background: #8a8a8a; }
+.row.anvil:hover .fill { background: #333; }
+.row .ms { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--mono); font-size: 12.5px; }
+.row.python .track { border-bottom: 1px dashed var(--line); height: 13px; align-self: start; }
+.row.python .ms { color: var(--muted); }
+.tip { position: fixed; z-index: 20; pointer-events: none; background: var(--black); color: var(--white); font: 12.5px/1.45 var(--sans); padding: 8px 10px; border-radius: 8px; white-space: nowrap; opacity: 0; transition: opacity .08s; }
+.tip b { font-weight: 600; }
+details { border-top: 1px solid var(--ink); }
+summary { cursor: pointer; padding: 18px 0; font-weight: 600; list-style: none; display: flex; justify-content: space-between; }
+summary::-webkit-details-marker { display: none; }
+summary::after { content: '+'; font-weight: 400; font-size: 20px; line-height: 1; }
+details[open] summary::after { content: '−'; }
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+th, td { text-align: right; padding: 10px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; padding-left: 0; }
+th { font-weight: 600; font-size: 12.5px; color: var(--muted); }
+.method { margin-top: 28px; color: var(--muted); font-size: 14px; max-width: 76ch; }
+.method p { margin: 0 0 10px; }
+
+/* start */
+.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
+.step { border-top: 1px solid var(--ink); padding-top: 20px; }
+.step .num { font: 500 12px var(--mono); color: var(--muted); }
+.step h3 { margin: 10px 0 12px; font-size: 18px; letter-spacing: -.015em; }
+.step pre { margin: 0; background: var(--tint); border-radius: 10px; padding: 14px 16px; font-size: 13px; line-height: 1.65; overflow-x: auto; }
+
+footer { padding: 48px 0 64px; font-size: 14px; color: var(--muted); }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 16px 40px; justify-content: space-between; }
+footer a { color: var(--ink); }
+
+@media (max-width: 900px) {
+  nav { display: none; }
+  .split, .errors, .charts { grid-template-columns: minmax(0, 1fr); }
+  .ide-grid, .steps, .stats { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .hero { padding: 80px 0 72px; }
+  section { padding: 80px 0; }
+}
+@media (max-width: 560px) {
+  .features, .ide-grid, .steps, .stats { grid-template-columns: minmax(0, 1fr); }
+  .install { display: flex; max-width: 100%; }
+  .install code { overflow-wrap: anywhere; min-width: 0; }
+  .feature:nth-child(even) { padding-left: 0; border-left: 0; }
+  .stat + .stat { padding-left: 0; border-left: 0; border-top: 1px solid var(--line); }
+  .row { grid-template-columns: 78px 1fr 64px; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <a class="brand" href="#top" aria-label="Anvil">
+      <svg viewBox="135 568 1411 858" aria-hidden="true"><path fill-rule="evenodd" d="M422 569H1310V962H422Z M477 626L572 663V683L477 720V702L546 673L477 646Z M591 725H695V744H591Z"/><path d="M135 646H373V884Z"/><path d="M1358 656L1546 765L1358 873Z"/><path d="M652 1010H1106V1060C1106 1080 1102 1174 1189 1245H569C656 1174 652 1080 652 1060Z"/><path d="M325 1295H1422V1426H325Z"/></svg>
+      Anvil
+    </a>
+    <nav aria-label="Sections">
+      <a href="#language">Language</a>
+      <a href="#ide">Anvil IDE</a>
+      <a href="#benchmarks">Benchmarks</a>
+      <a href="#start">Get started</a>
+    </nav>
+    <a class="gh" href="https://github.com/Anvil-Script/anvil">GitHub</a>
+  </div>
+</header>
+
+<main id="top">
+  <div class="hero">
+    <div class="wrap">
+      <div class="eyebrow">Anvil 0.2 · Open source</div>
+      <h1>Reads like Python. Runs like C.</h1>
+      <p class="lead">Anvil is a statically typed language that compiles to native code. Types are inferred and checked before your program runs.</p>
+      <div class="actions">
+        <a class="btn primary" href="#start">Get started</a>
+        <a class="btn" href="https://github.com/Anvil-Script/anvil/blob/main/docs/guide.md">Read the guide</a>
+      </div>
+      <div class="install"><span class="prompt">$</span><code id="clone">git clone https://github.com/Anvil-Script/anvil.git</code><button type="button" data-copy="clone">Copy</button></div>
+    </div>
+  </div>
+
+  <section id="language">
+    <div class="wrap">
+      <div class="eyebrow">The language</div>
+      <h2>Familiar to read. Strict where it counts.</h2>
+      <p class="intro">Blocks are indentation, types are inferred, and functions, records, enums and pipelines are built in. The compiler turns it into C and then into a native program.</p>
+      <div class="split">
+        <div class="code">
+          <div class="bar"><span>shop.anvil</span><span>anvil run shop.anvil</span></div>
+<pre><span class="c">-- a type with a default and a one-line method</span>
+<span class="k">type</span> <span class="t">Item</span>
+    name: <span class="t">str</span>
+    price: <span class="t">float</span>
+    qty: <span class="t">int</span> = 1
+
+    <span class="k">fn</span> total(<span class="k">self</span>) -&gt; <span class="t">float</span> = <span class="k">self</span>.price * <span class="k">self</span>.qty
+
+<span class="k">enum</span> <span class="t">Discount</span>
+    None
+    Percent(rate: <span class="t">float</span>)
+
+<span class="k">fn</span> apply(d: <span class="t">Discount</span>, value: <span class="t">float</span>) -&gt; <span class="t">float</span>
+    <span class="k">match</span> d
+        None =&gt; value
+        Percent(rate) =&gt; value * (1.0 - rate)
+
+<span class="k">let</span> cart = [Item(<span class="s">"pen"</span>, 1.5, qty: 4), Item(<span class="s">"notebook"</span>, 3.25)]
+<span class="k">let</span> subtotal = cart |&gt; map(.total()) |&gt; sum
+print(<span class="s">"{cart.len} items, {apply(Percent(0.1), subtotal):.2}"</span>)</pre>
+          <div class="out"><b>2 items, 8.33</b></div>
+        </div>
+        <div class="features">
+          <div class="feature"><h3>Native speed</h3><p>Compiles through C with optimisations on, and keeps bounds and overflow checks.</p></div>
+          <div class="feature"><h3>Types, inferred</h3><p>Write types where they help. The checker works out the rest.</p></div>
+          <div class="feature"><h3>Enums and match</h3><p>Variants carry data, and a match must cover every case.</p></div>
+          <div class="feature"><h3>Closures and pipelines</h3><p><code>|&gt;</code> chains steps; lambdas compile into plain loops.</p></div>
+          <div class="feature"><h3>C libraries</h3><p>Declare functions in an <code>extern</code> block and call them directly.</p></div>
+          <div class="feature"><h3>Packages</h3><p><code>anvil init</code>, <code>anvil add</code>, a manifest and a lock file.</p></div>
+          <div class="feature"><h3>Tests built in</h3><p><code>test</code> blocks next to the code, run with <code>anvil test</code>.</p></div>
+          <div class="feature"><h3>Any editor</h3><p>A language server, plus support for VS Code, Neovim, Helix and others.</p></div>
+        </div>
+      </div>
+
+      <div class="errors">
+        <div>
+          <h3>Errors that say what to do.</h3>
+          <p>Every mistake is reported with its file, line and column, the code underlined, and a suggested fix. Problems in a running program, such as an index out of range, report the line too.</p>
+        </div>
+        <div class="code">
+<pre><span class="k">error</span>: mismatched types: expected `int`, found `str`
+  --&gt; shop.anvil:12:14
+   |
+12 | let n: int = "x"
+   |              <span class="k">^^^</span>
+  <span class="k">help</span>: convert with `as int`</pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="ide" class="dark">
+    <div class="wrap">
+      <div class="eyebrow">Anvil IDE</div>
+      <h2>See the program as code and as a graph.</h2>
+      <p class="intro">Anvil IDE shows the same program as a node graph and as code, side by side. Edit either one and the other follows. It runs as a native desktop app.</p>
+      <div class="shot"><img src="assets/ide.webp" width="1440" height="900" alt="Anvil IDE showing a program as a node graph on the left and as code on the right, with an outline of functions and types"></div>
+      <div class="ide-grid">
+        <div><h3>Graph and code</h3><p>Typed wires for data, a clear path for control flow, and one shared undo history.</p></div>
+        <div><h3>Your layout</h3><p>Every panel can be hidden, and the layout is remembered.</p></div>
+        <div><h3>Run and check</h3><p>Output, input and errors in one panel, with links to the line.</p></div>
+        <div><h3>Agents</h3><p>Optional AI agents that explain, review and edit, using your own Claude account.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="benchmarks">
+    <div class="wrap">
+      <div class="eyebrow">Benchmarks</div>
+      <h2>Close to C and Rust. Far ahead of Python.</h2>
+      <p class="intro">The same programs written in Anvil, C or C++, Rust and Python. Every version prints the same answer. Lower is better.</p>
+      <div class="stats">
+        <div class="stat"><div class="n" id="stat-python">—</div><div class="l">faster than Python 3, across all eight programs</div></div>
+        <div class="stat"><div class="n" id="stat-c">—</div><div class="l">Anvil's time compared with C/C++, from best to worst case</div></div>
+        <div class="stat"><div class="n">0</div><div class="l">safety checks turned off in the Anvil column</div></div>
+      </div>
+      <div class="group-title">Everyday work</div>
+      <div class="charts" id="charts-real"></div>
+      <div class="group-title">Classic algorithms</div>
+      <div class="charts" id="charts-classic"></div>
+      <details>
+        <summary>All results as a table</summary>
+        <div class="table-wrap"><table id="table"></table></div>
+      </details>
+      <div class="method">
+        <p>Best of three runs on an Intel Core i5-8265U laptop. Anvil is compiled with its default settings, so bounds, overflow and division checks stay on; Anvil --release turns off the overflow checks. C and C++ use gcc and g++ -O2, Rust uses rustc -O, and Python is CPython 3.</p>
+        <p>The C, C++ and Rust versions are written the way most people would write them, not tuned by hand. A tuned version can be faster. In the logs test, for example, they copy every piece of text they split, while Anvil's strings share memory. The programs and the runner are in <a href="https://github.com/Anvil-Script/anvil/tree/main/bench">bench/</a>, so you can run them yourself.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="start">
+    <div class="wrap">
+      <div class="eyebrow">Get started</div>
+      <h2>Three steps.</h2>
+      <p class="intro">You need Node.js 20 or newer and a C compiler (gcc or clang). The Boehm garbage collector is optional.</p>
+      <div class="steps">
+        <div class="step"><div class="num">01</div><h3>Install</h3><pre>git clone https://github.com/Anvil-Script/anvil.git
+cd anvil
+./install.sh</pre></div>
+        <div class="step"><div class="num">02</div><h3>Write</h3><pre>-- hello.anvil
+let name = prompt("Name? ")
+print("Hello, {name}!")</pre></div>
+        <div class="step"><div class="num">03</div><h3>Run</h3><pre>anvil run hello.anvil
+anvil build hello.anvil
+anvil edit hello.anvil</pre></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Anvil is open source under the Apache License 2.0. Created by Ionescu Teofil-Mihai.</span>
+    <span><a href="https://github.com/Anvil-Script/anvil">GitHub</a> · <a href="https://github.com/Anvil-Script/anvil/blob/main/docs/guide.md">Guide</a> · <a href="https://github.com/Anvil-Script/anvil/blob/main/docs/editors.md">Editors</a></span>
+  </div>
+</footer>
+
+<div class="tip" id="tip" role="tooltip"></div>
+
+<script>
+// measured by bench/run.js; see bench/results.md
+const RESULTS = [
+  { id: 'logs', group: 'real', title: 'Log analysis', desc: 'Write 400,000 web server log lines, parse them and total the traffic per endpoint.', anvil: 187, release: 188, c: 287, cLabel: 'C++', rust: 298, python: 1535 },
+  { id: 'orders', group: 'real', title: 'Sales report', desc: 'Build 300,000 order records, total the revenue per customer and rank them.', anvil: 28, release: 28, c: 18, cLabel: 'C++', rust: 15, python: 479 },
+  { id: 'words', group: 'real', title: 'Word counting', desc: 'Count 2 million words in a hash map.', anvil: 185, release: 182, c: 109, cLabel: 'C++', rust: 174, python: 1615 },
+  { id: 'nbody', group: 'real', title: 'Physics simulation', desc: 'Move the Sun and four planets through 300,000 time steps.', anvil: 48, release: 26, c: 23, cLabel: 'C', rust: 19, python: 2028 },
+  { id: 'mandelbrot', group: 'classic', title: 'Mandelbrot', desc: 'Total iterations over a 600 × 400 grid.', anvil: 45, release: 43, c: 46, cLabel: 'C', rust: 49, python: 5750 },
+  { id: 'sieve', group: 'classic', title: 'Prime sieve', desc: 'Count the primes below five million.', anvil: 17, release: 12, c: 12, cLabel: 'C', rust: 12, python: 1070 },
+  { id: 'collatz', group: 'classic', title: 'Collatz', desc: 'The longest Collatz chain below 300,000.', anvil: 87, release: 60, c: 48, cLabel: 'C', rust: 39, python: 6481 },
+  { id: 'fib', group: 'classic', title: 'Recursion', desc: 'Naive recursive Fibonacci.', anvil: 11, release: 4, c: 5, cLabel: 'C', rust: 11, python: 348 },
+];
+const fmt = (ms) => ms.toLocaleString('en-US') + ' ms';
+const ratio = (a, b) => (a / b >= 10 ? Math.round(a / b) : (a / b).toFixed(1)) + '×';
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+
+// headline numbers come from the data, not typed in
+const vsPython = RESULTS.map((r) => r.python / r.anvil);
+document.getElementById('stat-python').textContent = `${Math.floor(Math.min(...vsPython))}–${Math.round(Math.max(...vsPython))}×`;
+const vsC = RESULTS.map((r) => r.anvil / r.c);
+document.getElementById('stat-c').textContent = `${Math.min(...vsC).toFixed(1)}–${Math.max(...vsC).toFixed(1)}×`;
+
+const tip = document.getElementById('tip');
+function showTip(e, html) {
+  tip.innerHTML = html;
+  tip.style.opacity = 1;
+  const x = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8);
+  tip.style.left = x + 'px';
+  tip.style.top = (e.clientY - tip.offsetHeight - 12) + 'px';
+}
+const hideTip = () => (tip.style.opacity = 0);
+
+for (const r of RESULTS) {
+  const box = el('div', 'chart');
+  box.append(el('h3', '', r.title), el('p', 'desc', r.desc));
+  const rows = [
+    { name: 'Anvil', ms: r.anvil, cls: 'anvil' },
+    { name: r.cLabel, ms: r.c },
+    { name: 'Rust', ms: r.rust },
+  ];
+  // the compiled languages share one scale; Python is far off it and is shown as a number
+  const max = Math.max(...rows.map((x) => x.ms));
+  for (const x of rows) {
+    const row = el('div', 'row' + (x.cls ? ' ' + x.cls : ''));
+    const track = el('div', 'track');
+    const fill = el('div', 'fill');
+    fill.style.width = (x.ms / max) * 100 + '%';
+    track.append(fill);
+    row.append(el('span', 'name', x.name), track, el('span', 'ms', fmt(x.ms)));
+    const rel = x.name === 'Anvil' ? '' : `<br>${x.ms < r.anvil ? ratio(r.anvil, x.ms) + ' faster than Anvil' : x.ms > r.anvil ? ratio(x.ms, r.anvil) + ' slower than Anvil' : 'same as Anvil'}`;
+    row.addEventListener('mousemove', (e) => showTip(e, `<b>${x.name}</b> · ${fmt(x.ms)}${rel}`));
+    row.addEventListener('mouseleave', hideTip);
+    box.append(row);
+  }
+  const py = el('div', 'row python');
+  py.append(el('span', 'name', 'Python 3'), el('div', 'track'), el('span', 'ms', fmt(r.python)));
+  py.addEventListener('mousemove', (e) => showTip(e, `<b>Python 3</b> · ${fmt(r.python)}<br>${ratio(r.python, r.anvil)} slower than Anvil, off this scale`));
+  py.addEventListener('mouseleave', hideTip);
+  box.append(py);
+  document.getElementById(r.group === 'real' ? 'charts-real' : 'charts-classic').append(box);
+}
+
+const table = document.getElementById('table');
+const head = table.createTHead().insertRow();
+for (const h of ['Program', 'Anvil', 'Anvil --release', 'C / C++ (-O2)', 'Rust (-O)', 'Python 3', 'Anvil vs Python']) head.append(el('th', '', h));
+const body = table.createTBody();
+for (const r of RESULTS) {
+  const tr = body.insertRow();
+  for (const v of [r.title, fmt(r.anvil), fmt(r.release), `${fmt(r.c)} (${r.cLabel})`, fmt(r.rust), fmt(r.python), ratio(r.python, r.anvil) + ' faster']) tr.append(el('td', '', v));
+}
+
+for (const b of document.querySelectorAll('[data-copy]')) {
+  b.addEventListener('click', () => {
+    navigator.clipboard.writeText(document.getElementById(b.dataset.copy).textContent).then(() => {
+      b.textContent = 'Copied';
+      setTimeout(() => (b.textContent = 'Copy'), 1400);
+    });
+  });
+}
+</script>
+</body>
+</html>

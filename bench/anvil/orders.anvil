@@ -1,0 +1,27 @@
+-- Sales report: create 300,000 orders, total the revenue per customer and
+-- per product (in cents), then rank the customers.
+type Order
+    customer: int
+    product: int
+    qty: int
+    cents: int
+
+var orders: [Order] = []
+var x = 7
+for _ in 0..300_000
+    x = (x * 1103515245 + 12345) % 2147483648
+    orders.push(Order(x % 5000, (x // 5000) % 200, 1 + x % 5, 99 + (x // 13) % 9900))
+
+var by_customer: {int: int} = {}
+var by_product: {int: int} = {}
+var revenue = 0
+for o in orders
+    let total = o.qty * o.cents
+    by_customer[o.customer] = by_customer.get(o.customer, 0) + total
+    by_product[o.product] = by_product.get(o.product, 0) + total
+    revenue += total
+
+let ranked = by_customer.keys() |> sort_by(c => -by_customer[c] * 5000 + c)
+let big = by_customer.values() |> count(v => v > 1_000_000)
+let top_product = by_product.keys() |> sort_by(p => -by_product[p] * 200 + p) |> first
+print(revenue, revenue // orders.len, ranked[0], by_customer[ranked[0]], ranked[1], ranked[2], big, top_product)

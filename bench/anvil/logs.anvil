@@ -1,0 +1,26 @@
+-- Web server logs: write 400,000 access-log lines, then parse them back to
+-- count status codes and bytes per endpoint and find the busiest endpoint.
+let methods = ["GET", "GET", "GET", "POST", "PUT", "DELETE"]
+let paths = ["/api/users", "/api/orders", "/api/products", "/login", "/static/app.js", "/static/style.css", "/health", "/search"]
+let codes = [200, 200, 200, 200, 201, 304, 404, 500]
+var hits: {str: int} = {}
+var bytes: {str: int} = {}
+var status: {int: int} = {}
+var x = 42
+for _ in 0..400_000
+    x = (x * 1103515245 + 12345) % 2147483648
+    let line = "10.0.{x % 256}.{(x // 256) % 256} {methods[x % 6]} {paths[(x // 7) % 8]}/{x % 1000} {codes[(x // 11) % 8]} {x % 50000}"
+    let parts = line.split(" ")
+    let segments = parts[2].split("/")
+    let endpoint = segments[1..segments.len - 1] |> join("/")
+    let code = parts[3] as int
+    hits[endpoint] = hits.get(endpoint, 0) + 1
+    bytes[endpoint] = bytes.get(endpoint, 0) + parts[4] as int
+    status[code] = status.get(code, 0) + 1
+var best = ""
+var most = -1
+for name, b in bytes
+    if b > most or (b == most and name < best)
+        best = name
+        most = b
+print(hits.len, status[404], status[500], best, most, hits[best])

@@ -62,7 +62,7 @@ for (const name of names) {
   console.log(`${name.padEnd(11)} ${results.map((r) => `${r.lang} ${r.ms.toFixed(0)} ms`).join(' · ')}`);
 }
 
-const langs = rows[0].results.map((r) => r.lang);
+const langs = rows[0].results.map((r) => (r.lang.startsWith('C') ? 'C / C++ (-O2)' : r.lang));
 let md = `# Anvil benchmarks\n\nBest of ${ROUNDS} runs on this machine (${spawnSync('sh', ['-c', "grep -m1 'model name' /proc/cpuinfo | cut -d: -f2"], { encoding: 'utf8' }).stdout.trim()}). Every language printed the same answer.\n\n`;
 md += `| Program | ${langs.join(' | ')} | Anvil vs Python |\n|---|${langs.map(() => '---:').join('|')}|---:|\n`;
 for (const row of rows) {
