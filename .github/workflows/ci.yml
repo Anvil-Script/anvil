@@ -43,3 +43,4 @@ jobs:
         run: |
           node bin/anvil --version
           node tests/run.js
+          node tests/js.js
