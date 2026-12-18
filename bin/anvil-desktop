@@ -1,6 +1,8 @@
 #!/bin/sh
-# Opens the Anvil editor; reuses the running one if there is one.
+# Opens the Anvil editor in the browser; reuses the running one if there is one.
+# (bin/anvil-app is the native window; this is the fallback without GTK.)
+here=$(dirname "$(readlink -f "$0")")
 if curl -s -o /dev/null --max-time 1 http://127.0.0.1:7878/; then
   exec xdg-open http://127.0.0.1:7878/
 fi
-cd "$HOME" && exec node /home/teofil/anvil/bin/anvil edit "$@"
+cd "$HOME" && exec node "$here/anvil" edit "$@"
