@@ -412,7 +412,7 @@ async function upgradeCommand(args) {
             process.stdout.write(`\r    Download ${pct}%`);
           }
         } else if (p.step !== 'check' && p.step !== 'done' && p.step !== 'warning') {
-          if (shown >= 0) process.stdout.write('\n');
+          if (shown >= 0 && shown < 1000) process.stdout.write('\n'); // end the progress line once
           shown = 1000;
           console.log(`    ${{ verify: 'Checking the download', unpack: 'Unpacking', install: 'Installing' }[p.step] || p.step}`);
         }
