@@ -49,7 +49,7 @@ function remember(path) {
     mkdirSync(configDir(), { recursive: true });
     writeFileSync(join(configDir(), 'recent.json'), JSON.stringify(list, null, 2));
   } catch {
-    // remembering is a nicety
+    // the recent-files list is optional; ignore write errors
   }
 }
 

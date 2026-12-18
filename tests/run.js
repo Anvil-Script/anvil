@@ -52,6 +52,7 @@ function runBinary(path, input) {
       clearTimeout(timer);
       resolve({ code, out, err });
     });
+    child.stdin.on('error', () => {}); // the program may exit without reading its input
     child.stdin.end(input || '');
   });
 }

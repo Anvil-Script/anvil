@@ -1,7 +1,7 @@
 /*
- * anvil.c: the Anvil runtime. Compiled once, cached, and linked into every
- * program. Everything a program does outside plain arithmetic lands here:
- * printing, text, input, files, random numbers and friendly crash reports.
+ * anvil.c: the Anvil runtime, compiled once, cached, and linked into every
+ * program. It provides output buffering, strings, input, files, random
+ * numbers, terminal control and runtime error reports.
  */
 #define _GNU_SOURCE
 #include "anvil.h"
@@ -1033,53 +1033,6 @@ AnvText anv_prompt(AnvText prompt, bool has_prompt, int line) {
   return answer;
 }
 
-static void reask(const char *what) {
-  const char *yellow = anv_color_out ? "\x1b[33m" : "";
-  const char *reset = anv_color_out ? "\x1b[39m" : "";
-  anv_sb_lit(&anv_out, yellow);
-  anv_sb_lit(&anv_out, "  (please type ");
-  anv_sb_lit(&anv_out, what);
-  anv_sb_lit(&anv_out, ")");
-  anv_sb_lit(&anv_out, reset);
-  anv_out_line_end();
-}
-
-static void no_more_input(int line, const char *what) {
-  anv_crash(line, "unexpected end of input while reading %s", what);
-}
-
-int64_t anv_ask_int(AnvText prompt, bool has_prompt, int line) {
-  for (;;) {
-    show_prompt(prompt, has_prompt);
-    AnvText answer = read_line();
-    if (anv_stdin_eof) no_more_input(line, "a whole number");
-    int64_t v;
-    if (parse_int(answer, &v)) return v;
-    reask("a whole number, like 42");
-  }
-}
-
-double anv_ask_float(AnvText prompt, bool has_prompt, int line) {
-  for (;;) {
-    show_prompt(prompt, has_prompt);
-    AnvText answer = read_line();
-    if (anv_stdin_eof) no_more_input(line, "a number");
-    double v;
-    if (parse_float(answer, &v)) return v;
-    reask("a number, like 3.5");
-  }
-}
-
-bool anv_ask_bool(AnvText prompt, bool has_prompt, int line) {
-  for (;;) {
-    show_prompt(prompt, has_prompt);
-    AnvText answer = read_line();
-    if (anv_stdin_eof) no_more_input(line, "yes or no");
-    int b = parse_bool(answer);
-    if (b >= 0) return b == 1;
-    reask("yes or no");
-  }
-}
 
 /* ---- time --------------------------------------------------------------- */
 

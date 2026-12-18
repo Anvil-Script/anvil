@@ -95,7 +95,7 @@ void anv_sb_fmt_int(AnvSB *sb, int64_t v, const char *spec);
 void anv_sb_fmt_float(AnvSB *sb, double v, const char *spec);
 void anv_sb_fmt_text(AnvSB *sb, AnvText t, const char *spec);
 
-/* show functions used inside lists, maps and things */
+/* show functions used inside lists, maps, records and enums */
 static inline void show_i(AnvSB *sb, int64_t v) { anv_sb_int(sb, v); }
 static inline void show_f(AnvSB *sb, double v) { anv_sb_float(sb, v); }
 static inline void show_b(AnvSB *sb, bool v) { anv_sb_bool(sb, v); }
@@ -275,9 +275,6 @@ void anv_init(int argc, char **argv);
 void anv_exit(int code);
 AnvText anv_ask(AnvText prompt, bool has_prompt);
 AnvText anv_prompt(AnvText prompt, bool has_prompt, int line);
-int64_t anv_ask_int(AnvText prompt, bool has_prompt, int line);
-double anv_ask_float(AnvText prompt, bool has_prompt, int line);
-bool anv_ask_bool(AnvText prompt, bool has_prompt, int line);
 void anv_wait(double seconds);
 double anv_time(void);
 L_s *anv_args(void);

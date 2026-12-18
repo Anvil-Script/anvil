@@ -13,7 +13,7 @@ const isTTY = process.stderr.isTTY && !process.env.NO_COLOR;
 const outTTY = process.stdout.isTTY && !process.env.NO_COLOR;
 const paint = (code, text, tty = isTTY) => (tty ? `\x1b[${code}m${text}\x1b[0m` : text);
 
-/** the logo, drawn with block characters; `>_` sits in an inverted box like the real one */
+/** the logo in block characters, with `>_` in an inverted box */
 export function logo(tty = outTTY) {
   const B = (n) => (tty ? `\x1b[7m${' '.repeat(n)}\x1b[27m` : '█'.repeat(n));
   const prompt = tty ? '\x1b[7m \x1b[1m>_\x1b[22m' + ' '.repeat(15) + '\x1b[27m' : '█>_' + '█'.repeat(15);

@@ -1,6 +1,6 @@
 // Anvil code generator: typed IR -> C (GNU C11, for GCC and Clang).
-// Every list, map and thing type used by the program gets its own C struct
-// and functions, so a `list of int` is a plain int64_t array underneath.
+// Every list, map, record and enum type used by the program gets its own C
+// struct and functions, so an `[int]` is a plain int64_t array underneath.
 
 import { INT, FLOAT, BOOL, TEXT, listOf, prune, mangle, show, pointerFree, ordered } from './types.js';
 
@@ -283,12 +283,7 @@ class Gen {
       case 'ask': {
         const has = e.prompt ? 'true' : 'false';
         const prompt = e.prompt ? this.asText(e.prompt) : 'ANV_TEXT("", 0, true)';
-        switch (e.as) {
-          case 'int': return `anv_ask_int(${prompt}, ${has}, ${e.line || 0})`;
-          case 'float': return `anv_ask_float(${prompt}, ${has}, ${e.line || 0})`;
-          case 'bool': return `anv_ask_bool(${prompt}, ${has}, ${e.line || 0})`;
-          default: return `anv_prompt(${prompt}, ${has}, ${e.line || 0})`;
-        }
+        return `anv_prompt(${prompt}, ${has}, ${e.line || 0})`;
       }
       case 'random': {
         const r = e.range;
