@@ -48,7 +48,7 @@ ${cmd('build <file>', 'Compile to a standalone executable')}
 ${cmd('check <file>', 'Type-check without building')}
 ${cmd('test <file>', 'Run the `test` blocks in a file')}
 ${cmd('fmt <file>', 'Format a file in place')}
-${cmd('edit [file]', 'Open the visual editor')}
+${cmd('edit [file]', 'Open Anvil IDE')}
 ${cmd('new <name>', 'Create <name>.anvil from a template')}
 ${cmd('init [dir]', 'Create a project with anvil.toml')}
 ${cmd('add <source>', 'Add a dependency (git URL, owner/repo or folder)')}
@@ -57,6 +57,7 @@ ${cmd('fetch', 'Download dependencies (pinned in anvil.lock)')}
 ${cmd('update', 'Move dependencies to their newest commits')}
 ${cmd('c <file>', 'Print the generated C')}
 ${cmd('lsp', 'Run the language server (for editors)')}
+${cmd('upgrade [--check]', 'Update Anvil itself to the newest release')}
 ${cmd('version', 'Show version information')}
 
 ${head('Options:')}
@@ -379,6 +380,49 @@ function version() {
   console.log(`Node: ${process.version}`);
 }
 
+async function upgradeCommand(args) {
+  const { checkForUpdate, upgrade } = await import('./updater.js');
+  let info;
+  try {
+    info = await checkForUpdate();
+  } catch (error) {
+    console.error(`${paint('1;31', 'error')}: could not check for updates: ${error.message}`);
+    process.exit(1);
+  }
+  if (!info.newer) {
+    console.log(`Anvil ${info.current} is the newest release.`);
+    return;
+  }
+  console.log(`Anvil ${info.latest} is available (this is ${info.current}).`);
+  if (args.includes('--check')) return;
+  if (info.kind === 'git') {
+    console.log(`This copy is a git checkout. Update it with: git -C ${ROOT} pull`);
+    return;
+  }
+  let shown = -1;
+  try {
+    const result = await upgrade({
+      onProgress: (p) => {
+        if (p.step === 'download') {
+          const pct = p.total ? Math.floor((p.got / p.total) * 100) : -1;
+          if (pct >= 0 && pct >= shown + 10) {
+            shown = pct;
+            process.stdout.write(`\r    Download ${pct}%`);
+          }
+        } else if (p.step !== 'check' && p.step !== 'done') {
+          if (shown >= 0) process.stdout.write('\n');
+          shown = 1000;
+          console.log(`    ${{ verify: 'Checking the download', unpack: 'Unpacking', install: 'Installing' }[p.step] || p.step}`);
+        }
+      },
+    });
+    console.log(`${paint('1;32', '    Updated')} to Anvil ${result.version}. Restart Anvil IDE if it is open.`);
+  } catch (error) {
+    console.error(`${paint('1;31', 'error')}: ${error.message}`);
+    process.exit(1);
+  }
+}
+
 async function editCommand(args) {
   if (!existsSync(join(ROOT, 'editor', 'index.html'))) {
     console.error('Anvil IDE is not part of this download. Get the full Anvil repository for `anvil edit`;');
@@ -412,6 +456,9 @@ export async function main(argv) {
     case 'fetch':
     case 'install': return fetchCommand(false);
     case 'update': return fetchCommand(true);
+    case 'upgrade':
+    case 'self-update':
+      return upgradeCommand(args);
     case 'lsp': {
       const { startLsp } = await import('./lsp.js');
       startLsp();

@@ -96,6 +96,7 @@ function plainDiagnostics(list) {
 export async function startEditor({ file = null, open = true, port = 7878 } = {}) {
   const token = randomBytes(24).toString('hex');
   const runs = new Map();
+  let updateCache = null; // the last check for a new release
   let current = file ? anvilPath(file) : null;
   let listenPort = port;
 
@@ -306,6 +307,32 @@ export async function startEditor({ file = null, open = true, port = 7878 } = {}
       }
       case 'POST /api/run':
         return send(res, 200, await startRun(await readBody(req)));
+      case 'GET /api/update': {
+        const { checkForUpdate } = await import('./updater.js');
+        const fresh = url.searchParams.get('fresh') === '1';
+        if (fresh || !updateCache || Date.now() - updateCache.at > 3600_000) {
+          try {
+            updateCache = { at: Date.now(), info: await checkForUpdate() };
+          } catch (error) {
+            return send(res, 200, { error: `Could not check for updates: ${error.message}` });
+          }
+        }
+        const { assets, ...info } = updateCache.info;
+        return send(res, 200, info);
+      }
+      case 'POST /api/update/install': {
+        const { upgrade } = await import('./updater.js');
+        res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store' });
+        const out = (event) => !res.writableEnded && res.write(JSON.stringify(event) + '\n');
+        try {
+          const result = await upgrade({ onProgress: out });
+          updateCache = null;
+          out({ step: 'finished', ...result });
+        } catch (error) {
+          out({ step: 'error', message: error.message, code: error.code || null });
+        }
+        return res.end();
+      }
       case 'GET /api/agents': {
         const { loadAgents, MODEL_NAME } = await agentApi();
         return send(res, 200, { agents: loadAgents(), model: MODEL_NAME });

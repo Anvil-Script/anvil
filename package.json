@@ -1,6 +1,6 @@
 {
   "name": "anvil-lang",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Anvil: a readable, statically typed language that compiles to native code through C.",
   "type": "module",
   "bin": {

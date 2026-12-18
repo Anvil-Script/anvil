@@ -15,6 +15,7 @@ import * as edits from './edits.js';
 import { openPalette, openMenu, openDialog, ask, toast, installTooltips, closeOverlays } from './ui.js';
 import { suggestions, identifiers, MEMBERS, PROPERTIES } from './suggest.js';
 import { AgentsPanel } from './agents.js';
+import { Updates } from './updates.js';
 import { prune, show } from '/src/types.js';
 
 const config = window.ANVIL_CONFIG || { token: '', version: '?' };
@@ -145,6 +146,8 @@ const graph = new GraphView($('graph-host'), {
   },
   suggest: (before) => suggestFor(before),
 });
+
+const updates = new Updates({ token: config.token, api, button: $('status-version'), version: config.version, prefs, savePrefs });
 
 const agents = new AgentsPanel($('agents'), {
   token: config.token,
@@ -1055,6 +1058,9 @@ function layoutMenu() {
     { label: 'Problems tab', icon: on(layout.problems), run: () => toggleLayout('problems') },
     { label: 'Run details (timing)', icon: on(layout.runInfo), run: () => toggleLayout('runInfo') },
     { label: 'Suggestions while typing', icon: on(layout.suggest), run: () => toggleLayout('suggest') },
+    'sep',
+    { label: 'Check for updates…', run: () => updates.open(true) },
+    { label: 'Check for updates on start', icon: on(updates.auto), run: () => (updates.auto = !updates.auto) },
   ]);
 }
 
@@ -1190,7 +1196,6 @@ function setupChrome() {
     root.style.setProperty('--split', `${prefs.split}fr`);
   });
 
-  $('status-version').textContent = `Anvil ${config.version}`;
   $('status-compiler').textContent = config.compiler || 'no C compiler found';
   showPanel(prefs.panelTab === 'problems' && !layout.problems ? 'output' : prefs.panelTab || 'output');
   applyLayout();
@@ -1279,6 +1284,7 @@ async function start() {
     toast(`Cannot reach the Anvil server: ${error.message}`, 'error');
   }
   if (layout.agents) agents.show();
+  updates.start();
   if (initial && initial.file && initial.source !== null) load({ path: initial.file, source: initial.source });
   else if (initial && initial.examples.some((e) => e.name === 'shop')) await openExample('shop');
   else load({ path: null, name: 'untitled.anvil', source: '-- untitled.anvil\n\nprint("Hello from Anvil!")\n' });

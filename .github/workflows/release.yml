@@ -1,0 +1,37 @@
+# Builds the downloads and publishes a GitHub release when a version tag
+# (v1.2.3) is pushed. The tag must match package.json.
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Check the version
+        run: |
+          v=$(node -p "require('./package.json').version")
+          [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "tag $GITHUB_REF_NAME does not match package.json ($v)"; exit 1; }
+          grep -q "export const VERSION = '$v'" src/codegen.js || { echo "src/codegen.js VERSION is not $v"; exit 1; }
+      - name: Test
+        run: sudo apt-get install -y libgc-dev >/dev/null && node tests/run.js
+      - name: Package
+        run: |
+          npm ci --omit=dev --ignore-scripts
+          scripts/package-ide.sh
+          scripts/package-language.sh
+          cd build && sha256sum anvil-linux-x86_64.tar.gz anvil-lang.tar.gz > SHA256SUMS && cat SHA256SUMS
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=${GITHUB_REF_NAME#v}
+          awk -v v="$v" '$0 == "## " v {on=1; next} /^## / && on {exit} on' CHANGELOG.md > notes.md
+          gh release create "$GITHUB_REF_NAME" --title "Anvil $v" --notes-file notes.md \
+            build/anvil-linux-x86_64.tar.gz build/anvil-lang.tar.gz build/SHA256SUMS

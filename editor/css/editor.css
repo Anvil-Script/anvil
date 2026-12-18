@@ -695,3 +695,19 @@ button.status-item:hover { background: var(--bg-3); color: var(--fg-0); }
 .agent-instructions { width: 100%; height: auto; padding: 6px 10px; resize: vertical; min-height: 60px; font: 12.5px/1.45 var(--font-ui); }
 .agent-editor-add { padding: 4px 16px 10px; }
 #btn-agents[aria-pressed='true'] { background: var(--bg-4); color: var(--fg-0); }
+
+/* ---- updates ---- */
+
+#status-version { cursor: pointer; }
+#status-version:hover { color: var(--fg-0); }
+#status-version.update-ready { color: var(--fg-0); font-weight: 600; }
+#status-version.update-ready::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.update-body { padding: 14px 16px 10px; display: flex; flex-direction: column; gap: 8px; color: var(--fg-1); font-size: 13px; line-height: 1.5; }
+.update-title { font-size: 15px; font-weight: 600; color: var(--fg-0); }
+.update-line.dim { color: var(--fg-2); }
+.update-line.error { color: #ff9aa2; }
+.update-notes { max-height: 240px; overflow: auto; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg-1); }
+.update-progress { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+.update-bar { height: 4px; border-radius: 2px; background: var(--bg-4); overflow: hidden; }
+.update-fill { width: 0; height: 100%; background: var(--accent); transition: width 0.2s; }
+.update-auto { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--fg-2); cursor: pointer; }

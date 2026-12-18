@@ -4,7 +4,7 @@
 # without the graph editor, the desktop app or the agents. It needs
 # nothing but Node.js and a C compiler.
 #
-# Usage: scripts/package-language.sh   -> build/anvil-lang-<version>.tar.gz
+# Usage: scripts/package-language.sh   -> build/anvil-lang.tar.gz
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -78,6 +78,6 @@ created by Ionescu Teofil-Mihai. Anyone who distributes Anvil or a work based
 on it must keep the [NOTICE](NOTICE) file, which credits the author.
 EOF
 
-tar -C "$out" -czf "$out/$name.tar.gz" "$name"
+tar -C "$out" -czf "$out/anvil-lang.tar.gz" "$name"
 rm -rf "$stage"
-printf '%s\n' "$out/$name.tar.gz"
+printf '%s\n' "$out/anvil-lang.tar.gz"

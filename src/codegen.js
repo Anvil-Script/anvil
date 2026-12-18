@@ -4,7 +4,7 @@
 
 import { INT, FLOAT, BOOL, TEXT, listOf, mapOf, prune, mangle, show, pointerFree, ordered, hashable } from './types.js';
 
-export const VERSION = '0.2.0';
+export const VERSION = '0.3.0';
 
 /** fill any type nobody pinned down (the items of a list that stays empty) with int */
 export function settle(t) {

@@ -1,19 +1,31 @@
 #!/bin/sh
-# Builds bin/anvil-app (needs gcc, gtk4 and webkitgtk-6.0) and installs a
-# desktop entry and icon for the current user.
+# Builds bin/anvil-app, the native Anvil IDE window (needs gcc, gtk4 and
+# webkitgtk-6.0 with their development files), and adds Anvil IDE to the app
+# launcher for the current user. Without GTK it falls back to opening the IDE
+# in the browser. ANVIL_ROOT sets the path the launcher uses (install.sh points
+# it at ~/.local/share/anvil/current so updates need no new launcher).
 set -e
-root=$(cd "$(dirname "$0")/.." && pwd)
-gcc -O2 -Wall "$root/desktop/anvil-app.c" -o "$root/bin/anvil-app" $(pkg-config --cflags --libs gtk4 webkitgtk-6.0)
+real=$(cd "$(dirname "$0")/.." && pwd -P)
+root="${ANVIL_ROOT:-$real}"
+if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists gtk4 webkitgtk-6.0; then
+  gcc -O2 -Wall "$real/desktop/anvil-app.c" -o "$real/bin/anvil-app" $(pkg-config --cflags --libs gtk4 webkitgtk-6.0)
+  exec_line="$root/bin/anvil-app %f"
+  echo "built $real/bin/anvil-app"
+else
+  exec_line="$root/bin/anvil-desktop %f"
+  echo "GTK 4 or WebKitGTK 6.0 development files were not found, so Anvil IDE will open in your browser."
+  echo "For the desktop app, install them (webkitgtk-6.0 on Arch, libwebkitgtk-6.0-dev on Debian/Ubuntu) and run desktop/build.sh."
+fi
 icons="$HOME/.local/share/icons/hicolor"
 mkdir -p "$icons/256x256/apps" "$icons/512x512/apps" "$HOME/.local/share/applications"
-cp "$root/editor/assets/anvil-256.png" "$icons/256x256/apps/anvil.png"
-cp "$root/editor/assets/anvil-512.png" "$icons/512x512/apps/anvil.png"
+cp "$real/editor/assets/anvil-256.png" "$icons/256x256/apps/anvil.png"
+cp "$real/editor/assets/anvil-512.png" "$icons/512x512/apps/anvil.png"
 cat > "$HOME/.local/share/applications/anvil.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
 Name=Anvil IDE
 Comment=Editor for the Anvil programming language
-Exec=$root/bin/anvil-app %f
+Exec=$exec_line
 Icon=anvil
 Terminal=false
 Categories=Development;IDE;
@@ -21,4 +33,3 @@ StartupWMClass=dev.anvil.Editor
 DESKTOP
 update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
 gtk-update-icon-cache -q "$icons" 2>/dev/null || true
-echo "built $root/bin/anvil-app"
