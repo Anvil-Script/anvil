@@ -71,6 +71,6 @@ for (const row of rows) {
   const py = row.results.find((r) => r.lang.startsWith('Python')).ms;
   md += `| ${row.name} | ${row.results.map((r) => `${r.ms.toFixed(0)} ms`).join(' | ')} | ${(py / anvil).toFixed(0)}× faster |\n`;
 }
-md += `\n\`Anvil\` is built with \`--unchecked\`: no bounds, overflow, none or division checks, like the C and C++ programs (Rust keeps its bounds checks), and tuned for this CPU with -O3 -march=native. \`Anvil (checked)\` is the default build, with every safety check on.\n`;
+md += `\n\`Anvil\` is built with \`--unchecked\`: no bounds, overflow, none or division checks, like the C and C++ programs (Rust keeps its bounds checks), and tuned for this CPU with -O3 -march=native. \`Anvil (checked)\` is the default build (-O3, portable), with every safety check on.\n`;
 writeFileSync(join(here, 'results.md'), md);
 console.log('\n' + md);

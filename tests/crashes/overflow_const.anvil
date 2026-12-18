@@ -1,0 +1,4 @@
+-- expect: overflow
+-- line: 4
+var x = 3_074_457_345_618_258_603
+print(3 * x)

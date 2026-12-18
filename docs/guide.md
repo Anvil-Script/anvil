@@ -51,6 +51,8 @@ print(3 as float, 3.9 as int, round(2.5), "42" as int)
 ```
 
 `/` always gives a `float`. `//` and `%` round toward negative infinity.
+Whole-number division by zero is an error. Floats follow IEEE 754, as in C,
+Rust and Java: `1.0 / 0.0` is `inf`, and `0.0 / 0.0` and `sqrt(-1.0)` are `nan`.
 An `int` that overflows is a runtime error. `anvil build --release`
 removes the overflow checks for speed. `--unchecked` also removes the bounds,
 `none` and division checks; use it only for code you have tested.
@@ -306,7 +308,7 @@ When a program fails at run time, it stops with a message and the line
 that failed:
 
 - an index out of bounds
-- division by zero
+- whole-number division by zero
 - an integer overflow
 - a missing map key
 - `none` used where a value was needed

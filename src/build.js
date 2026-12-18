@@ -54,7 +54,7 @@ function flags(opts) {
   if (opts.fast) f.push('-O3', '-march=native', '-DANV_FAST');
   if (opts.unchecked) f.push('-DANV_UNCHECKED');
   else if (opts.debug) f.push('-O0', '-g');
-  else f.push('-O2');
+  else f.push('-O3'); // portable: no -march=native, so programs run on other machines
   if (!hasGC()) f.push('-DANVIL_NO_GC');
   return f;
 }

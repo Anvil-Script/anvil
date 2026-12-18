@@ -130,17 +130,40 @@ __attribute__((noreturn, cold)) void anv_crash_check(int line, const char *cond,
 #endif
 
 #ifndef ANV_FAST
+/* When one operand is a constant, the check becomes a range check on the
+   other operand and the arithmetic stays plain, so the optimizer can still
+   fold it (3 * x + 1 becomes one lea instruction). */
 static inline int64_t anv_add(int64_t a, int64_t b, int line) {
+  if (__builtin_constant_p(b)) {
+    if (ANV_UNLIKELY(b > 0 ? a > INT64_MAX - b : a < INT64_MIN - b)) anv_crash_overflow(line, "add");
+    return a + b;
+  }
+  if (__builtin_constant_p(a)) {
+    if (ANV_UNLIKELY(a > 0 ? b > INT64_MAX - a : b < INT64_MIN - a)) anv_crash_overflow(line, "add");
+    return a + b;
+  }
   int64_t r;
   if (ANV_UNLIKELY(__builtin_add_overflow(a, b, &r))) anv_crash_overflow(line, "add");
   return r;
 }
 static inline int64_t anv_sub(int64_t a, int64_t b, int line) {
+  if (__builtin_constant_p(b) && b != INT64_MIN) {
+    if (ANV_UNLIKELY(b > 0 ? a < INT64_MIN + b : a > INT64_MAX + b)) anv_crash_overflow(line, "subtract");
+    return a - b;
+  }
   int64_t r;
   if (ANV_UNLIKELY(__builtin_sub_overflow(a, b, &r))) anv_crash_overflow(line, "subtract");
   return r;
 }
 static inline int64_t anv_mul(int64_t a, int64_t b, int line) {
+  if (__builtin_constant_p(a) && a > 0) {
+    if (ANV_UNLIKELY(b > INT64_MAX / a || b < INT64_MIN / a)) anv_crash_overflow(line, "multiply");
+    return a * b;
+  }
+  if (__builtin_constant_p(b) && b > 0) {
+    if (ANV_UNLIKELY(a > INT64_MAX / b || a < INT64_MIN / b)) anv_crash_overflow(line, "multiply");
+    return a * b;
+  }
   int64_t r;
   if (ANV_UNLIKELY(__builtin_mul_overflow(a, b, &r))) anv_crash_overflow(line, "multiply");
   return r;
@@ -173,16 +196,18 @@ static inline int64_t anv_mod(int64_t a, int64_t b, int line) {
 }
 int64_t anv_ipow(int64_t base, int64_t exp, int line);
 
+/* floats follow IEEE 754, as in C, Rust, Go and Java: 1.0 / 0.0 is inf,
+   0.0 / 0.0 and sqrt(-1.0) are nan. Only whole-number division is checked. */
 static inline double anv_fdiv(double a, double b, int line) {
-  if (ANV_CHECK(b == 0.0)) anv_crash(line, "division by zero");
+  (void)line;
   return a / b;
 }
 static inline double anv_ffloordiv(double a, double b, int line) {
-  if (ANV_CHECK(b == 0.0)) anv_crash(line, "division by zero");
+  (void)line;
   return floor(a / b);
 }
 static inline double anv_fmod(double a, double b, int line) {
-  if (ANV_CHECK(b == 0.0)) anv_crash(line, "modulo by zero");
+  (void)line;
   double r = fmod(a, b);
   if (r != 0 && ((r < 0) != (b < 0))) r += b;
   return r;
@@ -199,11 +224,11 @@ static inline double anv_min_f(double a, double b) { return b < a ? b : a; }
 static inline double anv_max_f(double a, double b) { return b > a ? b : a; }
 static inline int64_t anv_abs_i(int64_t a, int line) { return a < 0 ? anv_neg(a, line) : a; }
 static inline double anv_sqrt(double x, int line) {
-  if (ANV_CHECK(x < 0)) anv_crash(line, "square root of a negative number");
+  (void)line;
   return sqrt(x);
 }
 static inline double anv_log(double x, double (*fn)(double), int line) {
-  if (ANV_CHECK(x <= 0)) anv_crash(line, "logarithm of zero or a negative number");
+  (void)line;
   return fn(x);
 }
 

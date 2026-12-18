@@ -25,9 +25,9 @@ These benchmarks were run on an Intel i5-8265U; [bench/results.md](bench/results
 
 | Program | Anvil | Anvil (checked) | C / C++ | Rust | Python 3 |
 |---|---:|---:|---:|---:|---:|
-| log analysis | 205 ms | 202 ms | 241 ms | 263 ms | 1181 ms |
-| physics simulation | 18 ms | 39 ms | 21 ms | 17 ms | 2408 ms |
-| mandelbrot | 40 ms | 45 ms | 41 ms | 42 ms | 5157 ms |
+| log analysis | 188 ms | 206 ms | 225 ms | 271 ms | 1171 ms |
+| physics simulation | 18 ms | 23 ms | 22 ms | 17 ms | 2153 ms |
+| mandelbrot | 40 ms | 41 ms | 41 ms | 42 ms | 4791 ms |
 
 - `Anvil` is built with `--unchecked`, without safety checks, like the C programs.
 - `Anvil (checked)` is the default build, which keeps the bounds, overflow, `none` and division checks.

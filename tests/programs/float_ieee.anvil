@@ -1,0 +1,9 @@
+-- floats follow IEEE 754: dividing by zero gives inf, undefined results give nan
+let z = 0.0
+print(1.0 / z, -1.0 / z, z / z)
+print(sqrt(-1.0), log(z), 5.0 % z)
+let inf = 1.0 / z
+print(inf > 1e308, (z / z) == (z / z))
+-- checked arithmetic with a constant operand still catches overflow at the edge
+var x = 3_074_457_345_618_258_602
+print(3 * x + 1)
