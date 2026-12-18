@@ -1,0 +1,5 @@
+-- expect: a lambda cannot use `total` because it is a `var` that can change
+fn f()
+    var total = 1
+    let g = (x: int) => x + total
+    print(g(1))

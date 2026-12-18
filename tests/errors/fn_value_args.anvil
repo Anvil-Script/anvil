@@ -1,0 +1,3 @@
+-- expect: this function takes 1 argument, but 2 were given
+let f = (x: int) => x + 1
+print(f(1, 2))

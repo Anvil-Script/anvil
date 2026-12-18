@@ -2,13 +2,14 @@
 // editor to write code back from the node graph. With `positions: true` it
 // records each node's new span, so later diagnostics point into the output.
 
-const DECLS = new Set(['Fn', 'Type', 'Enum', 'Test']);
+const DECLS = new Set(['Fn', 'Type', 'Enum', 'Test', 'Extern']);
 
 export const PREC = {
   Lambda: 0, IfExpr: 0, MatchExpr: 0,
   Pipe: 1,
   or: 2, and: 3, not: 4,
   Compare: 5, Is: 5,
+  '??': 5.5,
   Range: 6,
   '+': 7, '-': 7,
   '*': 8, '/': 8, '//': 8, '%': 8,
@@ -54,6 +55,8 @@ export function printType(t) {
     case 'TList': s = `[${printType(t.of)}]`; break;
     case 'TMap': s = `{${printType(t.key)}: ${printType(t.value)}}`; break;
     case 'TFn': s = `(${t.params.map(printType).join(', ')}) -> ${printType(t.ret)}`; break;
+    case 'TSet': s = `{${printType(t.of)}}`; break;
+    case 'TTuple': s = `(${t.items.map(printType).join(', ')})`; break;
     default: s = t.name;
   }
   return t.nullable ? s + '?' : s;
@@ -62,6 +65,7 @@ export function printType(t) {
 export function printPattern(p) {
   switch (p.type) {
     case 'PWild': return '_';
+    case 'PTuple': return `(${p.items.map(printPattern).join(', ')})`;
     case 'PNone': return 'none';
     case 'PBind': return p.name;
     case 'PLit': return printExpr(p.value);
@@ -176,7 +180,7 @@ class Printer {
         this.nl();
         return;
       case 'Let':
-        this.w((s.mutable ? 'var ' : 'let ') + s.name);
+        this.w((s.mutable ? 'var ' : 'let ') + (s.names ? `(${s.names.join(', ')})` : s.name));
         if (s.annot) this.w(': ' + printType(s.annot));
         if (s.value) {
           this.w(' = ');
@@ -239,7 +243,7 @@ class Printer {
         this.w('loop');
         return this.compound(s, from);
       case 'For':
-        this.w(`for ${s.vars.join(', ')} in `);
+        this.w(`for ${[...s.vars, ...(s.pattern ? [`(${s.pattern.join(', ')})`] : [])].join(', ')} in `);
         this.expr(s.iter, 0);
         return this.compound(s, from);
       case 'Match':
@@ -257,6 +261,25 @@ class Printer {
         this.w('test ');
         this.expr(s.name, 0);
         return this.compound(s, from);
+      case 'Extern': {
+        this.w('extern' + (s.header !== null && s.header !== undefined ? ` "${escapeText(s.header)}"` : ''));
+        this.trailing(s);
+        this.nl();
+        this.level++;
+        for (const m of s.members) {
+          this.w(this.ind());
+          if (m.type === 'Comment') this.w('--' + m.text);
+          else if (m.type === 'Link' || m.type === 'Pkg') this.w(`${m.type === 'Link' ? 'link' : 'pkg'} "${escapeText(m.value)}"`);
+          else {
+            this.w(`fn ${m.name}(${m.params.map((p) => p.name + (p.annot ? ': ' + printType(p.annot) : '')).join(', ')})`);
+            if (m.returns) this.w(' -> ' + printType(m.returns));
+          }
+          this.nl();
+        }
+        this.level--;
+        this.mark(s, from);
+        return;
+      }
       case 'Type':
       case 'Enum': {
         this.w(`${s.type === 'Type' ? 'type' : 'enum'} ${s.name}`);
@@ -540,7 +563,8 @@ class Printer {
           this.expr(n.body, 0);
           return;
         }
-        this.w(n.params.length === 1 ? n.params[0] : `(${n.params.join(', ')})`);
+        if (n.paramTypes) this.w(`(${n.params.map((p, i) => (n.paramTypes[i] ? `${p}: ${printType(n.paramTypes[i])}` : p)).join(', ')})`);
+        else this.w(n.params.length === 1 ? n.params[0] : `(${n.params.join(', ')})`);
         this.w(' => ');
         this.expr(n.body, 0);
         return;
@@ -566,6 +590,22 @@ class Printer {
           this.expr(x, 0);
         });
         this.w(']');
+        return;
+      case 'Tuple':
+        this.w('(');
+        n.items.forEach((x, i) => {
+          if (i) this.w(', ');
+          this.expr(x, 0);
+        });
+        this.w(')');
+        return;
+      case 'Set':
+        this.w('{');
+        n.items.forEach((x, i) => {
+          if (i) this.w(', ');
+          this.expr(x, 0);
+        });
+        this.w('}');
         return;
       case 'Map':
         this.w('{');

@@ -14,12 +14,12 @@ export class AnvilError extends Error {
 export const KEYWORDS = new Set([
   'fn', 'let', 'var', 'type', 'enum', 'match', 'if', 'else', 'then', 'for', 'in', 'while', 'loop',
   'break', 'continue', 'return', 'and', 'or', 'not', 'true', 'false', 'none', 'self', 'as', 'by',
-  'use', 'test', 'assert', 'is',
+  'use', 'test', 'assert', 'is', 'extern',
 ]);
 
 // longest first, so `..=` wins over `..` and `.`
 const OPERATORS = [
-  '..=', '//=', '**=', '**', '|>', '..', '=>', '->', '==', '!=', '<=', '>=', '+=', '-=', '*=', '/=', '%=', '//', '&&', '||',
+  '..=', '//=', '**=', '**', '??', '|>', '..', '=>', '->', '==', '!=', '<=', '>=', '+=', '-=', '*=', '/=', '%=', '//', '&&', '||',
   '+', '-', '*', '/', '%', '=', '<', '>', '(', ')', '[', ']', '{', '}', ',', ':', '.', '|', '?', '!', '^', ';', '&', '@',
 ];
 

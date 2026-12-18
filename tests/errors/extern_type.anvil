@@ -1,0 +1,3 @@
+-- expect: `[int]` cannot cross into C
+extern
+    fn takes_list(xs: [int])

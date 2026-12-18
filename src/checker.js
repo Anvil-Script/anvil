@@ -7,28 +7,39 @@
 // the loop you would write by hand.
 
 import {
-  INT, FLOAT, BOOL, TEXT, NOTHING, NIL, ERR, PENDING,
-  listOf, mapOf, recordOf, enumOf, hole, prune, isNumeric, isSoft, hasHole, same, unify, join, show, mangle,
-  hashable, ordered,
+  INT, FLOAT, BOOL, TEXT, NOTHING, NIL, ERR, PENDING, CPTR,
+  listOf, mapOf, setOf, tupleOf, fnOf, optOf, recordOf, enumOf, hole, prune, isNumeric, isSoft, isOptional, unwrapType,
+  hasHole, same, unify, join, show, mangle, hashable, ordered,
 } from './types.js';
-import { printExpr } from './printer.js';
+import { printExpr, printType } from './printer.js';
 
 const ty = (t) => '`' + show(t) + '`';
 const MATH1 = new Set(['sqrt', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'exp', 'log', 'log10', 'log2']);
-const HOFS = new Set(['map', 'filter', 'fold', 'each', 'any', 'all', 'count', 'sort_by', 'min_by', 'max_by', 'find_index']);
+const HOFS = new Set(['map', 'filter', 'fold', 'each', 'any', 'all', 'count', 'sort_by', 'min_by', 'max_by', 'find_index', 'find']);
 export const BUILTINS = new Set([
   'print', 'prompt', 'read_file', 'write_file', 'append_file', 'file_exists', 'args', 'exit', 'clock', 'sleep',
   'random_int', 'random_float', 'seed_random', 'abs', 'min', 'max', 'sum', 'floor', 'ceil', 'round', 'atan2',
   'clear_screen', 'move_cursor', 'hide_cursor', 'show_cursor', 'key_pressed', 'term_width', 'term_height', 'style',
   'char', 'code', 'hex', 'bin', 'sort', 'reverse', 'take', 'skip', 'join', 'first', 'last', 'collect', 'type_of',
+  'zip', 'unique', 'clamp', 'env', 'shell', 'now', 'format_time', 'input_lines', 'fail',
   ...MATH1, ...HOFS,
 ]);
 export const CONSTANTS = { PI: Math.PI, TAU: Math.PI * 2, E: Math.E, INF: Infinity };
 export const STYLES = { red: '31', green: '32', yellow: '33', blue: '34', magenta: '35', cyan: '36', white: '97', gray: '90', bold: '1', dim: '2', italic: '3', underline: '4' };
 const STYLE_RESET = { bold: '22', dim: '22', italic: '23', underline: '24' };
 
+const C_TYPES = {
+  int: [INT, 'int64_t'], float: [FLOAT, 'double'], bool: [BOOL, 'bool'], str: [TEXT, 'const char *'], cptr: [CPTR, 'void *'],
+  c_int: [INT, 'int'], c_uint: [INT, 'unsigned int'], c_long: [INT, 'long'], c_ulong: [INT, 'unsigned long'],
+  c_longlong: [INT, 'long long'], c_short: [INT, 'short'], c_ushort: [INT, 'unsigned short'], c_char: [INT, 'char'],
+  c_uchar: [INT, 'unsigned char'], c_size: [INT, 'size_t'], c_int8: [INT, 'int8_t'], c_int16: [INT, 'int16_t'],
+  c_int32: [INT, 'int32_t'], c_int64: [INT, 'int64_t'], c_uint8: [INT, 'uint8_t'], c_uint16: [INT, 'uint16_t'],
+  c_uint32: [INT, 'uint32_t'], c_uint64: [INT, 'uint64_t'], c_float: [FLOAT, 'float'], c_double: [FLOAT, 'double'],
+  c_bool: [BOOL, 'bool'],
+};
+
 const LIST_METHODS = ['push', 'pop', 'insert', 'remove_at', 'remove', 'clear', 'sort', 'reverse', 'shuffle', 'contains', 'index_of', 'extend', 'copy', 'pick'];
-const STR_METHODS = ['upper', 'lower', 'trim', 'split', 'lines', 'chars', 'contains', 'starts_with', 'ends_with', 'replace', 'find', 'count', 'repeat', 'reversed', 'is_number'];
+const STR_METHODS = ['upper', 'lower', 'trim', 'split', 'lines', 'chars', 'contains', 'starts_with', 'ends_with', 'replace', 'find', 'count', 'repeat', 'reversed', 'is_number', 'parse_int', 'parse_float'];
 const MAP_METHODS = ['get', 'has', 'remove', 'keys', 'values', 'clear', 'copy'];
 
 const HINTS = {
@@ -131,6 +142,13 @@ class Ctx {
     this.loops = 0;
     this.temps = 0;
     this.self = null;
+    this.parent = null; // for a lambda: the context it was written in
+    this.captures = new Map(); // outer variable -> its copy inside the lambda
+    this.capturesSelf = false;
+  }
+  /** IR from this context is kept (not a trial run while inferring, not a lint pass) */
+  get real() {
+    return !this.inferring && this.kind !== 'lint' && (!this.parent || this.parent.real);
   }
   newLocal(name, type, extra) {
     const base = 'v_' + cIdent(name);
@@ -149,6 +167,21 @@ class Ctx {
     for (let i = this.scopes.length - 1; i >= 0; i--) {
       const v = this.scopes[i].get(name);
       if (v) return v;
+    }
+    if (this.parent) {
+      // a lambda captures the value of an outer variable when it is created
+      const outer = this.parent.lookup(name);
+      if (!outer) return null;
+      let inner = this.captures.get(outer);
+      if (!inner) {
+        // a `var` would be copied, then drift from the original: only fixed values may be captured
+        const changes = outer.changes || (outer.mutable && !outer.captured);
+        inner = this.newLocal(name.startsWith('$') ? 'it' : name, outer.type, { captured: true, outer, changes });
+        this.captures.set(outer, inner);
+        this.scopes[0].set(name, inner);
+        if (outer.isParam || this.parent.assigned.has(outer)) this.assigned.add(inner);
+      }
+      return inner;
     }
     return null;
   }
@@ -180,6 +213,10 @@ class Checker {
     this.tests = [];
     this.bodies = new WeakMap();
     this.types = new WeakMap(); // AST node -> type, for editors
+    this.externs = new Map(); // C function name -> {decl, params, ret}
+    this.cdeps = { headers: [], links: [], pkgs: [] };
+    this.lambdas = []; // lambdas used as values, lifted to C functions
+    this.fnRefs = new Map(); // instance -> thunk, for named functions used as values
     this.lineStarts = [0];
     for (let i = 0; i < this.src.length; i++) if (this.src[i] === '\n') this.lineStarts.push(i + 1);
   }
@@ -264,6 +301,10 @@ class Checker {
         enums: [...this.enums.values()],
         globals: [...this.globals.values()].filter((g) => g.type && !isSoft(g.type)),
         globalInits: this.globalInits,
+        lambdas: this.lambdas,
+        fnRefs: [...this.fnRefs.values()],
+        externs: [...this.externs.values()],
+        cdeps: this.cdeps,
         instances: this.instanceList.filter((i) => i.status === 'done'),
         main: mainIR,
         mainLocals: mainCtx.locals,
@@ -313,9 +354,21 @@ class Checker {
           break;
         }
         case 'Let':
-          if (this.globals.has(s.name)) this.error(null, s.nameSpan || s, `\`${s.name}\` is already declared at the top level`);
+          if (s.names) {
+            // let (a, b) = value: a hidden global holds the tuple, each name takes its part
+            const hidden = `$tuple${this.globals.size}`;
+            this.globals.set(hidden, { name: hidden, mutable: false, stmt: s, hiddenOf: s, annot: null, value: s.value, cname: 'g_tuple' + this.globals.size, type: null, init: null, state: 'new' });
+            s.names.forEach((name, i) => {
+              if (this.globals.has(name)) this.error(null, s, `\`${name}\` is already declared at the top level`);
+              const part = { type: 'Index', obj: { type: 'Name', name: hidden, start: s.start, end: s.end }, index: { type: 'Int', value: BigInt(i), start: s.start, end: s.end }, start: s.start, end: s.end };
+              this.globals.set(name, { name, mutable: s.mutable, stmt: s, partOf: s, annot: null, value: part, cname: 'g_' + cIdent(name), type: null, init: null, state: 'new' });
+            });
+          } else if (this.globals.has(s.name)) this.error(null, s.nameSpan || s, `\`${s.name}\` is already declared at the top level`);
           else this.globals.set(s.name, { name: s.name, mutable: s.mutable, stmt: s, annot: s.annot, value: s.value, cname: 'g_' + cIdent(s.name), type: null, init: null, state: 'new' });
           main.push(s);
+          break;
+        case 'Extern':
+          this.collectExtern(s, taken);
           break;
         case 'Test':
           this.tests.push(s);
@@ -330,6 +383,32 @@ class Checker {
     }
     for (const [name, list] of this.variants) {
       if (taken(name) && !this.enums.has(name)) this.error(null, list[0].node, `variant \`${name}\` has the same name as a ${this.records.has(name) ? 'type' : 'function'}`);
+    }
+  }
+
+  collectExtern(s, taken) {
+    if (s.header && !this.cdeps.headers.includes(s.header)) this.cdeps.headers.push(s.header);
+    for (const l of s.links) if (!this.cdeps.links.includes(l)) this.cdeps.links.push(l);
+    for (const p of s.pkgs) if (!this.cdeps.pkgs.includes(p)) this.cdeps.pkgs.push(p);
+    for (const f of s.fns) {
+      if (taken(f.name) || this.externs.has(f.name)) {
+        this.error(null, f.nameSpan || f, `\`${f.name}\` is defined more than once`);
+        continue;
+      }
+      const ctype = (node, isReturn) => {
+        if (!node) return isReturn ? [NOTHING, 'void'] : null;
+        if (node.type === 'TName' && node.name === 'none' && isReturn) return [NOTHING, 'void'];
+        if (node.type === 'TName' && C_TYPES[node.name] && !node.nullable) return C_TYPES[node.name];
+        this.error(null, node, `\`${printType(node)}\` cannot cross into C`, 'use int, float, bool, str, cptr, or a C type such as c_int, c_double, c_size');
+        return [ERR, 'int'];
+      };
+      const params = f.params.map((p) => {
+        if (!p.annot) this.error(null, p, `parameter \`${p.name}\` of a C function needs a type`);
+        const [t, c] = p.annot ? ctype(p.annot, false) : [ERR, 'int'];
+        return { name: p.name, t, c };
+      });
+      const [ret, cret] = ctype(f.returns, true);
+      this.externs.set(f.name, { name: f.name, decl: f, params, ret, cret, header: s.header });
     }
   }
 
@@ -437,15 +516,26 @@ class Checker {
   resolveType(node, ctx) {
     switch (node.type) {
       case 'TList':
-        return listOf(this.resolveType(node.of, ctx));
+        return node.nullable ? optOf(listOf(this.resolveType(node.of, ctx))) : listOf(this.resolveType(node.of, ctx));
       case 'TMap': {
         const key = this.resolveType(node.key, ctx);
-        if (!hashable(key) && !isSoft(key)) this.error(ctx, node.key, `map keys must be \`int\`, \`float\`, \`str\` or \`bool\`, not ${ty(key)}`);
-        return mapOf(key, this.resolveType(node.value, ctx));
+        if (!hashable(key) && !isSoft(key)) this.error(ctx, node.key, `map keys must be \`int\`, \`float\`, \`str\`, \`bool\` or tuples of them, not ${ty(key)}`);
+        const t = mapOf(key, this.resolveType(node.value, ctx));
+        return node.nullable ? optOf(t) : t;
       }
-      case 'TFn':
-        this.error(ctx, node, 'function types are not supported yet', 'pass a lambda to a built-in collection function instead, like `map(items, x => x * 2)`');
-        return ERR;
+      case 'TFn': {
+        const t = fnOf(node.params.map((p) => this.resolveType(p, ctx)), this.resolveType(node.ret, ctx));
+        return node.nullable ? optOf(t) : t;
+      }
+      case 'TTuple': {
+        const t = tupleOf(node.items.map((p) => this.resolveType(p, ctx)));
+        return node.nullable ? optOf(t) : t;
+      }
+      case 'TSet': {
+        const of = this.resolveType(node.of, ctx);
+        if (!hashable(of) && !isSoft(of)) this.error(ctx, node.of, `set elements must be \`int\`, \`float\`, \`str\`, \`bool\` or tuples of them, not ${ty(of)}`);
+        return node.nullable ? optOf(setOf(of)) : setOf(of);
+      }
       case 'TName': {
         let t;
         switch (node.name) {
@@ -454,6 +544,7 @@ class Checker {
           case 'bool': t = BOOL; break;
           case 'str': t = TEXT; break;
           case 'none': t = NOTHING; break;
+          case 'cptr': t = CPTR; break;
           default:
             if (this.records.has(node.name)) t = recordOf(this.resolveRecord(this.records.get(node.name)), !!node.nullable);
             else if (this.enums.has(node.name)) t = enumOf(this.resolveEnum(this.enums.get(node.name)));
@@ -463,9 +554,12 @@ class Checker {
               return ERR;
             }
         }
-        if (node.nullable && t.k !== 'thing') {
-          this.error(ctx, node, `only \`type\` values can be optional; ${ty(t)} always has a value`, t.k === 'enum' ? 'add a variant for the missing case instead' : 'wrap the value in a `type`, or use an `enum` with a variant for the missing case');
-          return ERR;
+        if (node.nullable) {
+          if (t.k === 'nothing') {
+            this.error(ctx, node, '`none?` is not a type');
+            return ERR;
+          }
+          return optOf(t);
         }
         return t;
       }
@@ -777,12 +871,13 @@ class Checker {
       const b = this.condition(node.right, ctx, scope);
       return { k: 'logic', op: 'and', a, b, t: BOOL };
     }
-    const c = this.expr(node, ctx, BOOL);
+    const c0 = this.expr(node, ctx, BOOL);
+    const c = prune(c0.t).k === 'opt' && prune(prune(c0.t).of).k === 'bool' ? this.value(c0, node) : c0;
     const t = prune(c.t);
     if (t.k !== 'bool' && !isSoft(t)) {
       let help = null;
       if (t.k === 'list' || t.k === 'text' || t.k === 'map') help = 'test emptiness with `.is_empty`, like `not items.is_empty`';
-      if (t.k === 'thing') help = 'test for a missing value with `is none`';
+      if (t.k === 'thing' || t.k === 'opt') help = 'test for a missing value with `is none` or `!= none`';
       if (t.k === 'int' || t.k === 'float') help = 'compare it, like `x != 0`';
       this.error(ctx, node, `expected \`bool\`, found ${ty(t)}`, help);
       return { k: 'bool', v: false, t: BOOL };
@@ -801,6 +896,20 @@ class Checker {
   }
 
   letStmt(s, ctx, line) {
+    if (s.names && ctx.kind === 'main' && ctx.scopes.length === 1) {
+      const out = [];
+      for (const g of this.globals.values()) {
+        if (g.stmt !== s) continue;
+        ctx.ready.add(g);
+        if (!g.type || isSoft(g.type)) continue;
+        const ir = { k: 'assign', target: { k: 'global', name: g.cname, t: g.type }, e: g.init, line, locals: g.locals, global: g };
+        if (g.partOf) g.deps.add([...this.globals.values()].find((x) => x.hiddenOf === s));
+        this.globalInits.push(ir);
+        out.push(ir);
+      }
+      return out;
+    }
+    if (s.names) return this.destructure(s, ctx, line);
     // top-level declarations are globals, typed in advance
     if (ctx.kind === 'main' && ctx.scopes.length === 1 && this.globals.get(s.name)?.stmt === s) {
       const g = this.globals.get(s.name);
@@ -976,56 +1085,265 @@ class Checker {
 
   forLoop(s, ctx, line) {
     const scope = new Map();
-    for (const name of s.vars) {
+    const names = [...s.vars, ...(s.pattern || [])];
+    for (const name of names) {
       if (name !== '_' && this.shadows(name, ctx)) this.error(ctx, s, `\`${name}\` is already declared`, 'pick another name for the loop variable');
     }
-    if (s.vars.length === 2 && s.vars[0] === s.vars[1]) this.error(ctx, s, 'the two loop variables need different names');
+    if (new Set(names.filter((x) => x !== '_')).size !== names.filter((x) => x !== '_').length) this.error(ctx, s, 'the loop variables need different names');
     const loopVar = (name, type) => {
       const v = ctx.newLocal(name === '_' ? 'unused' : name, type, { isLoop: true });
       if (name !== '_') scope.set(name, v);
       ctx.assigned.add(v);
       return v;
     };
+    const unpack = [];
+    // the loop's item: a name, or a tuple taken apart into names
+    const itemVar = (type) => {
+      if (!s.pattern) return loopVar(s.vars[s.vars.length - 1], type);
+      const t = prune(type);
+      const item = loopVar('$item', type);
+      if (t.k !== 'tuple' || t.items.length !== s.pattern.length) {
+        if (!isSoft(t)) this.error(ctx, s.iter, `\`(${s.pattern.join(', ')})\` takes apart a tuple of ${s.pattern.length}, but the items are ${ty(t)}`);
+        s.pattern.forEach((nm) => loopVar(nm, ERR));
+        return item;
+      }
+      s.pattern.forEach((nm, k) => {
+        const v = loopVar(nm, t.items[k]);
+        unpack.push({ k: 'assign', target: { k: 'local', name: v.cname, t: t.items[k] }, e: { k: 'tuple_get', e: { k: 'local', name: item.cname, t }, i: k, t: prune(t.items[k]) }, line });
+      });
+      return item;
+    };
+    const indexName = s.pattern ? s.vars[0] || null : s.vars.length === 2 ? s.vars[0] : null;
     const finish = (head) => {
       ctx.loops++;
       const r = this.nested(s.body, ctx, scope);
       ctx.loops--;
-      return Object.assign(head, { body: r.ir, line });
+      return Object.assign(head, { body: [...unpack, ...r.ir], line });
     };
     if (s.iter.type === 'Range') {
       const range = this.range(s.iter, ctx, true);
-      if (s.vars.length > 1) this.error(ctx, s, 'a range yields one value per step', `write \`for ${s.vars[0]} in ...\``);
-      const v = loopVar(s.vars[0], range.t);
+      if (s.vars.length > 1 || s.pattern) this.error(ctx, s, 'a range yields one value per step', `write \`for ${s.vars[0] || 'i'} in ...\``);
+      const v = loopVar(s.vars[0] || '_', range.t);
       return finish({ k: 'for_range', v: v.cname, range, t: range.t });
     }
-    const coll = this.expr(s.iter, ctx);
+    const coll = this.value(this.expr(s.iter, ctx), s.iter);
     const ct = prune(coll.t);
     if (ct.k === 'list') {
       if (hasHole(ct.of)) this.error(ctx, s.iter, 'cannot infer the element type of this list', 'annotate it, like `var items: [int] = []`');
       const collTemp = ctx.temp(ct);
       const idxTemp = ctx.temp(INT);
-      const idx = s.vars.length === 2 ? loopVar(s.vars[0], INT) : null;
-      const item = loopVar(s.vars[s.vars.length - 1], ct.of);
+      const idx = indexName ? loopVar(indexName, INT) : null;
+      const item = itemVar(ct.of);
       return finish({ k: 'for_list', coll, collTemp: collTemp.cname, idxTemp: idxTemp.cname, idx: idx && idx.cname, item: item.cname, t: ct });
     }
     if (ct.k === 'text') {
-      const idx = s.vars.length === 2 ? loopVar(s.vars[0], INT) : null;
-      const ch = loopVar(s.vars[s.vars.length - 1], TEXT);
+      const idx = indexName ? loopVar(indexName, INT) : null;
+      const ch = itemVar(TEXT);
       const collTemp = ctx.temp(TEXT);
       const posTemp = ctx.temp(INT);
       return finish({ k: 'for_text', coll, collTemp: collTemp.cname, posTemp: posTemp.cname, idx: idx && idx.cname, ch: ch.cname });
     }
-    if (ct.k === 'map') {
-      const key = loopVar(s.vars[0], ct.key);
-      const val = s.vars.length === 2 ? loopVar(s.vars[1], ct.val) : null;
-      const collTemp = ctx.temp(ct);
+    if (ct.k === 'map' || ct.k === 'set') {
+      const keyName = s.pattern ? s.pattern[0] : s.vars[0];
+      const valName = ct.k === 'map' ? (s.pattern ? s.pattern[1] : s.vars[1]) : null;
+      if (ct.k === 'set' && (s.vars.length > 1 || s.pattern)) this.error(ctx, s, 'a set yields one value per step', `write \`for ${s.vars[0] || 'x'} in ...\``);
+      const key = loopVar(keyName || '_', ct.k === 'map' ? ct.key : ct.of);
+      const val = valName ? loopVar(valName, ct.val) : null;
+      const mt = ct.k === 'map' ? ct : mapOf(ct.of, BOOL);
+      const collTemp = ctx.temp(mt);
       const idxTemp = ctx.temp(INT);
-      return finish({ k: 'for_map', coll, collTemp: collTemp.cname, idxTemp: idxTemp.cname, key: key.cname, val: val && val.cname, t: ct });
+      return finish({ k: 'for_map', coll, collTemp: collTemp.cname, idxTemp: idxTemp.cname, key: key.cname, val: val && val.cname, t: mt });
     }
     if (!isSoft(ct)) this.error(ctx, s.iter, `cannot iterate over ${ty(ct)}`, ct.k === 'int' ? `write a range, like \`0..${printExpr(s.iter)}\`` : null);
-    for (const n of s.vars) loopVar(n, ERR);
+    for (const nm of names) loopVar(nm, ERR);
     finish({});
     return null;
+  }
+
+  /** let (a, b) = value inside a function */
+  destructure(s, ctx, line) {
+    const value = this.expr(s.value, ctx);
+    const t = prune(value.t);
+    for (const name of s.names) if (this.shadows(name, ctx)) this.error(ctx, s, `\`${name}\` is already declared`);
+    if (t.k !== 'tuple' || t.items.length !== s.names.length) {
+      if (!isSoft(t)) this.error(ctx, s.value, `\`(${s.names.join(', ')})\` takes apart a tuple of ${s.names.length}, but the value is ${ty(t)}`);
+      for (const name of s.names) {
+        const v = ctx.newLocal(name, ERR, { mutable: s.mutable });
+        ctx.scopes[ctx.scopes.length - 1].set(name, v);
+        ctx.assigned.add(v);
+      }
+      return null;
+    }
+    const temp = ctx.temp(t);
+    const out = [{ k: 'assign', target: { k: 'local', name: temp.cname, t }, e: value, line }];
+    s.names.forEach((name, i) => {
+      const v = ctx.newLocal(name, t.items[i], { mutable: s.mutable });
+      ctx.scopes[ctx.scopes.length - 1].set(name, v);
+      ctx.assigned.add(v);
+      out.push({ k: 'assign', target: { k: 'local', name: v.cname, t: t.items[i] }, e: { k: 'tuple_get', e: { k: 'local', name: temp.cname, t }, i, t: prune(t.items[i]) }, line });
+    });
+    return out;
+  }
+
+  /** a set literal: {a, b, c} */
+  setLit(n, ctx, expected) {
+    const want = expected && prune(expected).k === 'opt' ? prune(prune(expected).of) : expected && prune(expected);
+    const exp = want && want.k === 'set' ? want : null;
+    const items = n.items.map((x) => this.expr(x, ctx, exp ? exp.of : undefined));
+    let elem = exp ? prune(exp.of) : null;
+    for (let i = 0; i < items.length; i++) {
+      if (isSoft(items[i].t)) return { k: 'error', t: ERR };
+      const j = elem ? join(elem, items[i].t) : prune(items[i].t);
+      if (!j) {
+        this.error(ctx, n.items[i], `set elements must share a type: found ${ty(items[i].t)} after ${ty(elem)}`);
+        return { k: 'error', t: ERR };
+      }
+      elem = j;
+    }
+    if (!hashable(elem) || prune(elem).k === 'hole') {
+      this.error(ctx, n, `set elements must be \`int\`, \`float\`, \`str\`, \`bool\` or tuples of them, found ${ty(elem)}`);
+      return { k: 'error', t: ERR };
+    }
+    return { k: 'set', items: items.map((x, i) => this.coerce(x, elem, ctx, n.items[i])), t: setOf(elem) };
+  }
+
+  /** a ?? b: the value of an optional, or b when it is none */
+  coalesce(n, ctx, expected) {
+    const a = this.expr(n.left, ctx);
+    const ta = prune(a.t);
+    if (isSoft(ta)) {
+      this.expr(n.right, ctx);
+      return { k: 'error', t: ERR };
+    }
+    if (!isOptional(ta)) {
+      this.error(ctx, n.left, `\`??\` needs an optional value on the left, found ${ty(ta)}`, ta.k === 'nil' ? null : 'the left side always has a value, so `??` is not needed');
+      this.expr(n.right, ctx);
+      return { k: 'error', t: ERR };
+    }
+    const inner = unwrapType(ta);
+    const b = this.expr(n.right, ctx, inner);
+    const t = join(inner, b.t);
+    if (!t || isOptional(t) && !isOptional(b.t)) {
+      this.error(ctx, n.right, `mismatched types: expected ${ty(inner)}, found ${ty(b.t)}`);
+      return { k: 'error', t: ERR };
+    }
+    return { k: 'coalesce', a, b: this.coerce(b, t, ctx, n.right), inner: inner, t };
+  }
+
+  /** a lambda used as a value: lifted to a C function that keeps copies of the variables it uses */
+  lambdaValue(n, expected, ctx) {
+    const exp = expected && prune(expected).k === 'opt' ? prune(prune(expected).of) : expected && prune(expected);
+    const want = exp && exp.k === 'fn' ? exp : null;
+    const params = n.shorthand ? ['$it'] : n.params;
+    if (want && want.params.length !== params.length) {
+      this.error(ctx, n, `this lambda takes ${params.length} parameter${params.length === 1 ? '' : 's'}, but ${ty(want)} takes ${want.params.length}`);
+      return { k: 'error', t: ERR };
+    }
+    const types = params.map((p, i) => {
+      if (n.paramTypes && n.paramTypes[i]) return this.resolveType(n.paramTypes[i], ctx);
+      if (want) return want.params[i];
+      return null;
+    });
+    const missing = params.findIndex((p, i) => !types[i]);
+    if (missing >= 0) {
+      const name = params[missing] === '$it' ? 'it' : params[missing];
+      this.error(ctx, n, `cannot infer the type of lambda parameter \`${name}\``, `annotate it, like \`(${name}: int) => ...\`, or give the variable a function type, like \`let f: (int) -> int = ...\``);
+      return { k: 'error', t: ERR };
+    }
+    const lctx = new Ctx('lambda', ctx.inst);
+    lctx.parent = ctx;
+    lctx.self = ctx.self;
+    lctx.inferring = ctx.inferring;
+    const vars = params.map((p, i) => {
+      const v = lctx.newLocal(p.startsWith('$') ? 'it' : p, types[i], { isParam: true });
+      lctx.locals.pop();
+      lctx.scopes[0].set(p, v);
+      lctx.assigned.add(v);
+      return v;
+    });
+    let body = this.expr(n.body, lctx, want && prune(want.ret).k !== 'nothing' ? want.ret : undefined);
+    let ret = prune(body.t);
+    if (want && !isSoft(want.ret)) {
+      if (prune(want.ret).k === 'nothing') ret = NOTHING;
+      else {
+        body = this.coerce(body, want.ret, lctx, n.body);
+        ret = prune(want.ret);
+      }
+    }
+    if (isSoft(ret)) return { k: 'error', t: ret.k === 'pending' ? PENDING : ERR };
+    if (ret.k === 'nil' || hasHole(ret)) {
+      this.error(ctx, n.body, 'cannot infer the type this lambda returns', 'give the variable a function type, like `let f: (int) -> int? = ...`');
+      return { k: 'error', t: ERR };
+    }
+    const t = fnOf(types, ret);
+    if (!lctx.real) return { k: 'error', t };
+    const lam = {
+      cname: `lam_${this.lambdas.length + 1}`,
+      params: vars,
+      ret,
+      body,
+      locals: lctx.locals.filter((v) => !v.captured),
+      captures: [...lctx.captures].map(([outer, inner]) => ({ from: outer.cname, to: inner.cname, t: inner.type })),
+      self: lctx.capturesSelf ? ctx.self.type : null,
+    };
+    this.lambdas.push(lam);
+    return { k: 'closure', lam, t };
+  }
+
+  /** a named function used as a value */
+  fnRef(decl, n, ctx, expected) {
+    const exp = expected && prune(expected).k === 'opt' ? prune(prune(expected).of) : expected && prune(expected);
+    const want = exp && exp.k === 'fn' ? exp : null;
+    const params = decl.params.filter((p) => !p.self);
+    if (want && want.params.length !== params.length) {
+      this.error(ctx, n, `\`${decl.name}\` takes ${params.length} argument${params.length === 1 ? '' : 's'}, but ${ty(want)} takes ${want.params.length}`);
+      return { k: 'error', t: ERR };
+    }
+    const types = params.map((p, i) => (p.annot ? this.resolveType(p.annot, ctx) : want ? want.params[i] : null));
+    if (types.some((t) => !t)) {
+      this.error(ctx, n, `cannot use \`${decl.name}\` as a value without knowing its parameter types`, `annotate its parameters, or call it: \`${decl.name}(...)\``);
+      return { k: 'error', t: ERR };
+    }
+    if (types.some((t) => isSoft(t))) return { k: 'error', t: ERR };
+    const found = this.instanceFor(decl, null, types, ctx, n);
+    if (found.pending) return { k: 'error', t: PENDING };
+    if (found.error) return { k: 'error', t: ERR };
+    const inst = found.inst;
+    const ret = inst.ret || inst.retGuess || PENDING;
+    if (isSoft(ret)) return { k: 'error', t: ret };
+    if (ctx.real && !this.fnRefs.has(inst)) this.fnRefs.set(inst, { inst, cname: 'thunk_' + inst.cname });
+    return { k: 'fn_ref', inst, cname: 'thunk_' + inst.cname, t: fnOf(types, ret) };
+  }
+
+  /** calling a function value */
+  callValue(f, n, ctx) {
+    const t = prune(f.t);
+    if (n.args.some((a) => a.name)) {
+      this.error(ctx, n, 'function values take arguments by position, not by name');
+      return { k: 'error', t: ERR };
+    }
+    if (n.args.length !== t.params.length) {
+      this.error(ctx, n, `this function takes ${t.params.length} argument${t.params.length === 1 ? '' : 's'}, but ${n.args.length} ${n.args.length === 1 ? 'was' : 'were'} given`);
+      n.args.forEach((a) => this.expr(a.value, ctx));
+      return { k: 'error', t: ERR };
+    }
+    const args = n.args.map((a, i) => this.coerce(this.expr(a.value, ctx, t.params[i]), t.params[i], ctx, a.value));
+    return { k: 'call_fn', f, args, t: prune(t.ret), line: this.line(n) };
+  }
+
+  /** calling a function from a C library */
+  cCall(ext, n, ctx) {
+    if (n.args.some((a) => a.name)) {
+      this.error(ctx, n, 'C functions take arguments by position');
+      return { k: 'error', t: ERR };
+    }
+    if (n.args.length !== ext.params.length) {
+      this.error(ctx, n, `\`${ext.name}\` takes ${ext.params.length} argument${ext.params.length === 1 ? '' : 's'}, but ${n.args.length} ${n.args.length === 1 ? 'was' : 'were'} given`);
+      n.args.forEach((a) => this.expr(a.value, ctx));
+      return { k: 'error', t: ERR };
+    }
+    const args = n.args.map((a, i) => this.coerce(this.expr(a.value, ctx, ext.params[i].t), ext.params[i].t, ctx, a.value));
+    return { k: 'ccall', ext, args, t: ext.ret, line: this.line(n) };
   }
 
   // ---- match and patterns ----
@@ -1100,7 +1418,8 @@ class Checker {
   }
 
   irrefutable(arm) {
-    return !arm.guard && arm.patterns.some((p) => p.type === 'PWild' || p.type === 'PBind');
+    const all = (p) => p.type === 'PWild' || p.type === 'PBind' || (p.type === 'PTuple' && p.items.every(all));
+    return !arm.guard && arm.patterns.some(all);
   }
 
   exhaustive(st, arms) {
@@ -1146,6 +1465,7 @@ class Checker {
   binds(p) {
     if (p.type === 'PBind') return true;
     if (p.type === 'PVariant') return p.args.some((a) => this.binds(a));
+    if (p.type === 'PTuple') return p.items.some((a) => this.binds(a));
     return false;
   }
 
@@ -1162,6 +1482,7 @@ class Checker {
   bindQuietly(p, ctx, scope) {
     if (p.type === 'PBind' && !scope.has(p.name)) scope.set(p.name, ctx.newLocal(p.name, ERR, { isBinding: true }));
     if (p.type === 'PVariant') p.args.forEach((a) => this.bindQuietly(a, ctx, scope));
+    if (p.type === 'PTuple') p.items.forEach((a) => this.bindQuietly(a, ctx, scope));
   }
 
   /** a test that `subject` (a pure IR reference) matches `p`, binding names into `scope` */
@@ -1182,8 +1503,26 @@ class Checker {
         scope.set(p.name, v);
         return { k: 'bind', v: v.cname, e: subject, t: BOOL };
       }
+      case 'PTuple': {
+        if (isSoft(st)) {
+          this.bindQuietly(p, ctx, scope);
+          return yes;
+        }
+        if (st.k !== 'tuple' || st.items.length !== p.items.length) {
+          this.error(ctx, p, `a pattern of ${p.items.length} values, but the value is ${ty(st)}`);
+          this.bindQuietly(p, ctx, scope);
+          return no;
+        }
+        let test = yes;
+        p.items.forEach((ip, i) => {
+          const part = { k: 'tuple_get', e: subject, i, t: prune(st.items[i]) };
+          const sub = this.patternTest(ip, part, prune(st.items[i]), ctx, scope);
+          if (!(sub.k === 'bool' && sub.v === true)) test = test.k === 'bool' && test.v === true ? sub : { k: 'logic', op: 'and', a: test, b: sub, t: BOOL };
+        });
+        return test;
+      }
       case 'PNone':
-        if (st.k !== 'thing' && !isSoft(st)) {
+        if (st.k !== 'thing' && st.k !== 'opt' && st.k !== 'cptr' && !isSoft(st)) {
           this.error(ctx, p, `${ty(st)} can never be \`none\``);
           return no;
         }
@@ -1248,13 +1587,32 @@ class Checker {
       case 'Bool': return { k: 'bool', v: n.value, t: BOOL };
       case 'None': return { k: 'nil', t: NIL };
       case 'Str': return this.text(n, ctx);
-      case 'Name': return this.name(n, ctx);
+      case 'Name': return this.name(n, ctx, expected);
       case 'Self':
         if (!ctx.self) {
           this.error(ctx, n, '`self` is only available inside a method', 'methods take `self` as their first parameter');
           return { k: 'error', t: ERR };
         }
+        for (let c = ctx; c.parent; c = c.parent) c.capturesSelf = true;
         return { k: 'me', t: ctx.self.type };
+      case 'Tuple': {
+        const exp = expected && prune(expected).k === 'tuple' && prune(expected).items.length === n.items.length ? prune(expected) : null;
+        const items = n.items.map((x, i) => this.expr(x, ctx, exp ? exp.items[i] : undefined));
+        for (let i = 0; i < items.length; i++) {
+          const t = prune(items[i].t);
+          if (isSoft(t)) return { k: 'error', t: ERR };
+          if (t.k === 'nothing' || t.k === 'nil' || hasHole(t)) {
+            if (!(exp && t.k === 'nil')) {
+              this.error(ctx, n.items[i], t.k === 'nothing' ? 'this expression has no value' : 'cannot infer the type of this part of the tuple', t.k === 'nothing' ? null : 'annotate the variable that holds the tuple');
+              return { k: 'error', t: ERR };
+            }
+          }
+        }
+        const types = items.map((x, i) => (exp ? prune(exp.items[i]) : prune(x.t)));
+        return { k: 'tuple', items: items.map((x, i) => this.coerce(x, types[i], ctx, n.items[i])), t: tupleOf(types) };
+      }
+      case 'Set':
+        return this.setLit(n, ctx, expected);
       case 'It': {
         const v = ctx.lookup('$it');
         if (!v) {
@@ -1265,7 +1623,7 @@ class Checker {
       }
       case 'Field': return this.field(n, ctx, line);
       case 'Unary': {
-        const e = this.expr(n.expr, ctx);
+        const e = this.value(this.expr(n.expr, ctx), n.expr);
         const t = prune(e.t);
         if (n.op === 'not') {
           if (t.k !== 'bool' && !isSoft(t)) this.error(ctx, n.expr, `expected \`bool\`, found ${ty(t)}`);
@@ -1280,6 +1638,7 @@ class Checker {
         return { k: 'error', t: ERR };
       }
       case 'Binary': {
+        if (n.op === '??') return this.coalesce(n, ctx, expected);
         if (n.op === 'and' || n.op === 'or') {
           const a = this.expr(n.left, ctx, BOOL);
           const b = this.expr(n.right, ctx, BOOL);
@@ -1310,8 +1669,7 @@ class Checker {
       case 'List': return this.listLit(n, ctx, expected);
       case 'Map': return this.mapLit(n, ctx, expected);
       case 'Lambda':
-        this.error(ctx, n, 'lambdas can only be passed to collection functions', 'like `items |> map(x => x * 2)`');
-        return { k: 'error', t: ERR };
+        return this.lambdaValue(n, expected, ctx);
       case 'IfExpr': {
         const c = this.condition(n.cond, ctx, null);
         const a = this.expr(n.then, ctx, expected);
@@ -1361,9 +1719,13 @@ class Checker {
     return prune(e.t).k === 'text' ? e : { k: 'show', e, t: TEXT };
   }
 
-  name(n, ctx) {
+  name(n, ctx, expected) {
     const v = ctx.lookup(n.name);
     if (v) {
+      if (v.captured && v.changes) {
+        this.error(ctx, n, `a lambda cannot use \`${n.name}\` because it is a \`var\` that can change`, `copy its current value first: \`let ${n.name}_now = ${n.name}\`, then use that`);
+        return { k: 'error', t: ERR };
+      }
       if (!ctx.assigned.has(v) && !v.isParam) this.error(ctx, n, `\`${n.name}\` is used before it has a value`, 'assign it on every path before this line');
       return { k: 'local', name: v.cname, t: v.type };
     }
@@ -1388,7 +1750,8 @@ class Checker {
       return this.construct(vs[0], [], ctx, n);
     }
     if (CONSTANTS[n.name] !== undefined) return { k: 'float', v: CONSTANTS[n.name], t: FLOAT, name: n.name };
-    if (this.functions.has(n.name) || BUILTINS.has(n.name)) {
+    if (this.functions.has(n.name)) return this.fnRef(this.functions.get(n.name), n, ctx, expected);
+    if (this.externs.has(n.name) || BUILTINS.has(n.name)) {
       this.error(ctx, n, `\`${n.name}\` is a function`, `call it: \`${n.name}(...)\``);
       return { k: 'error', t: ERR };
     }
@@ -1420,7 +1783,7 @@ class Checker {
     }
     const candidates = new Set();
     for (const s of ctx.scopes) for (const k of s.keys()) if (!k.startsWith('$')) candidates.add(k);
-    for (const k of this.globals.keys()) candidates.add(k);
+    for (const k of this.globals.keys()) if (!k.startsWith('$')) candidates.add(k);
     for (const k of this.functions.keys()) candidates.add(k);
     const guess = closest(name, candidates);
     this.error(ctx, n, `unknown name \`${name}\``, guess ? `did you mean \`${guess}\`?` : null);
@@ -1441,11 +1804,11 @@ class Checker {
       this.error(ctx, n, `\`${owner.name}.${n.name}\` is not a value`, owner.statics.has(n.name) ? `call it: \`${owner.name}.${n.name}(...)\`` : null);
       return { k: 'error', t: ERR };
     }
-    const obj = this.expr(n.obj, ctx);
+    const obj = this.value(this.expr(n.obj, ctx), n.obj);
     const t = prune(obj.t);
     if (isSoft(t)) return { k: 'error', t: t.k === 'pending' ? PENDING : ERR };
-    if (n.name === 'len' && (t.k === 'list' || t.k === 'text' || t.k === 'map')) return { k: 'bi', op: t.k === 'text' ? 'text.len' : t.k + '.len', args: [obj], t: INT };
-    if (n.name === 'is_empty' && (t.k === 'list' || t.k === 'text' || t.k === 'map')) return { k: 'bi', op: t.k === 'text' ? 'text.is_empty' : t.k + '.is_empty', args: [obj], t: BOOL };
+    if (n.name === 'len' && (t.k === 'list' || t.k === 'text' || t.k === 'map' || t.k === 'set')) return { k: 'bi', op: t.k === 'text' ? 'text.len' : t.k === 'list' ? 'list.len' : 'map.len', args: [obj], t: INT };
+    if (n.name === 'is_empty' && (t.k === 'list' || t.k === 'text' || t.k === 'map' || t.k === 'set')) return { k: 'bi', op: t.k === 'text' ? 'text.is_empty' : t.k === 'list' ? 'list.is_empty' : 'map.is_empty', args: [obj], t: BOOL };
     if ((n.name === 'first' || n.name === 'last') && t.k === 'list') return { k: 'bi', op: 'list.' + n.name, args: [obj], t: prune(t.of), line };
     const f = this.fieldOf(n, ctx, obj);
     if (!f) return { k: 'error', t: ERR };
@@ -1479,6 +1842,8 @@ class Checker {
   }
 
   arith(op, a, b, ctx, n, line) {
+    a = this.value(a, n);
+    b = this.value(b, n);
     const ta = prune(a.t);
     const tb = prune(b.t);
     if (isSoft(ta) || isSoft(tb)) return { k: 'error', t: ta.k === 'pending' || tb.k === 'pending' ? PENDING : ERR };
@@ -1506,6 +1871,13 @@ class Checker {
     return { k: 'error', t: ERR };
   }
 
+  /** the value inside an optional, checked when the program runs; plain values pass through */
+  value(e, node) {
+    const t = prune(e.t);
+    if (t.k === 'opt') return { k: 'unwrap_opt', e, t: prune(t.of), line: this.line(node) };
+    return e;
+  }
+
   toFloat(e) {
     if (prune(e.t).k !== 'int') return e;
     if (e.k === 'int') return { k: 'float', v: Number(e.v), t: FLOAT };
@@ -1517,6 +1889,19 @@ class Checker {
     const t = prune(e.t);
     if (isSoft(w) || isSoft(t)) return e;
     if (t.k === 'int' && w.k === 'float') return this.toFloat(e);
+    if (w.k === 'opt') {
+      if (t.k === 'nil') return { k: 'nil', t: w };
+      if (t.k === 'opt') {
+        if (unify(t.of, w.of)) return e;
+        this.error(ctx, node, `mismatched types: expected ${ty(w)}, found ${ty(t)}`);
+        return { k: 'error', t: ERR };
+      }
+      const inner = this.coerce(e, w.of, ctx, node, help);
+      if (isSoft(inner.t)) return inner;
+      return { k: 'some', e: inner, t: w };
+    }
+    if (t.k === 'opt') return this.coerce(this.value(e, node), w, ctx, node, help);
+    if (t.k === 'nil' && w.k === 'cptr') return { k: 'nil', t: CPTR };
     if (t.k === 'nil' && w.k === 'thing') {
       if (!w.nullable) {
         this.error(ctx, node, `\`none\` is not allowed here: ${ty(w)} always has a value`, `make the type optional: \`${show(w)}?\``);
@@ -1598,11 +1983,20 @@ class Checker {
     if (ta.k === 'nil' || tb.k === 'nil') {
       const other = ta.k === 'nil' ? b : a;
       const ot = prune(other.t);
-      if (ot.k !== 'thing' && ot.k !== 'nil') {
+      if (ot.k !== 'thing' && ot.k !== 'nil' && ot.k !== 'opt' && ot.k !== 'cptr') {
         this.error(ctx, n, `${ty(ot)} can never be \`none\``);
         return { k: 'bool', v: negate, t: BOOL };
       }
       return { k: 'isnil', e: other, negate, t: BOOL };
+    }
+    if (ta.k === 'opt' || tb.k === 'opt') {
+      // compare as optionals: none equals none, a value equals the same value
+      const t = join(ta, tb);
+      if (!t || prune(t).k !== 'opt') {
+        this.error(ctx, n, `cannot compare ${ty(ta)} with ${ty(tb)}`);
+        return { k: 'bool', v: negate, t: BOOL };
+      }
+      return { k: 'cmp', op: negate ? '!=' : '==', a: this.coerce(a, t, ctx, n), b: this.coerce(b, t, ctx, n), t: BOOL };
     }
     if (isNumeric(ta) && isNumeric(tb)) {
       if (ta.k !== tb.k) {
@@ -1610,6 +2004,10 @@ class Checker {
         b = this.toFloat(b);
       }
       return { k: 'cmp', op: negate ? '!=' : '==', a, b, t: BOOL };
+    }
+    if (ta.k === 'fn' || tb.k === 'fn') {
+      this.error(ctx, n, 'functions cannot be compared');
+      return { k: 'bool', v: negate, t: BOOL };
     }
     if (!unify(ta, tb) && !join(ta, tb)) {
       this.error(ctx, n, `cannot compare ${ty(ta)} with ${ty(tb)}`, (ta.k === 'text' && isNumeric(tb)) || (tb.k === 'text' && isNumeric(ta)) ? 'convert one side, like `s as int`' : null);
@@ -1652,6 +2050,8 @@ class Checker {
         tests.push(this.equality(op, a, b, ctx, n));
         continue;
       }
+      a = this.value(a, n);
+      b = this.value(b, n);
       const ta = prune(a.t);
       const tb = prune(b.t);
       if (isSoft(ta) || isSoft(tb)) {
@@ -1679,6 +2079,7 @@ class Checker {
   }
 
   membership(a, b, ctx, n, leftNode) {
+    b = this.value(b, n);
     const ta = prune(a.t);
     const tb = prune(b.t);
     if (isSoft(ta) || isSoft(tb)) return { k: 'error', t: ERR };
@@ -1693,6 +2094,7 @@ class Checker {
       return { k: 'bi', op: 'list.contains', args: [b, a], t: BOOL };
     }
     if (tb.k === 'map') return { k: 'bi', op: 'map.contains', args: [b, this.coerce(a, tb.key, ctx, leftNode)], t: BOOL };
+    if (tb.k === 'set') return { k: 'bi', op: 'map.contains', args: [b, this.coerce(a, tb.of, ctx, leftNode)], t: BOOL };
     if (tb.k === 'text') {
       if (ta.k !== 'text') {
         this.error(ctx, leftNode, `expected \`str\` to search a string, found ${ty(ta)}`);
@@ -1700,14 +2102,27 @@ class Checker {
       }
       return { k: 'bi', op: 'text.contains', args: [b, a], t: BOOL };
     }
-    this.error(ctx, n, `\`in\` needs a list, map, string or range on the right, found ${ty(tb)}`);
+    this.error(ctx, n, `\`in\` needs a list, map, set, string or range on the right, found ${ty(tb)}`);
     return { k: 'bool', v: false, t: BOOL };
   }
 
   index(n, ctx, line) {
-    const obj = this.expr(n.obj, ctx);
+    const obj = this.value(this.expr(n.obj, ctx), n.obj);
     const t = prune(obj.t);
     if (isSoft(t)) return { k: 'error', t: t.k === 'pending' ? PENDING : ERR };
+    if (t.k === 'tuple') {
+      const i = n.index.type === 'Int' ? Number(n.index.value) : n.index.type === 'Unary' && n.index.op === '-' && n.index.expr.type === 'Int' ? -Number(n.index.expr.value) : null;
+      if (i === null) {
+        this.error(ctx, n.index, 'a tuple is indexed by a number written in the code, like `pair[0]`');
+        return { k: 'error', t: ERR };
+      }
+      const at = i < 0 ? t.items.length + i : i;
+      if (at < 0 || at >= t.items.length) {
+        this.error(ctx, n.index, `index ${i} is out of bounds for a tuple of ${t.items.length}`);
+        return { k: 'error', t: ERR };
+      }
+      return { k: 'tuple_get', e: obj, i: at, t: prune(t.items[at]) };
+    }
     if (n.index.type === 'Range') {
       if (t.k !== 'list' && t.k !== 'text') {
         this.error(ctx, n.obj, `cannot slice ${ty(t)}`);
@@ -1731,7 +2146,8 @@ class Checker {
   }
 
   listLit(n, ctx, expected) {
-    const exp = expected && prune(expected).k === 'list' ? prune(expected) : null;
+    const want = expected && prune(expected).k === 'opt' ? prune(prune(expected).of) : expected && prune(expected);
+    const exp = want && want.k === 'list' ? want : null;
     if (!n.items.length) return { k: 'list', items: [], t: exp || listOf(hole()) };
     const items = n.items.map((x) => this.expr(x, ctx, exp ? exp.of : undefined));
     let elem = null;
@@ -1763,7 +2179,9 @@ class Checker {
   }
 
   mapLit(n, ctx, expected) {
-    const exp = expected && prune(expected).k === 'map' ? prune(expected) : null;
+    const want = expected && prune(expected).k === 'opt' ? prune(prune(expected).of) : expected && prune(expected);
+    if (!n.entries.length && want && want.k === 'set') return { k: 'set', items: [], t: want };
+    const exp = want && want.k === 'map' ? want : null;
     if (!n.entries.length) return { k: 'map', keys: [], vals: [], t: exp || mapOf(hole(), hole()) };
     const keys = n.entries.map((e) => this.expr(e.key, ctx, exp ? exp.key : undefined));
     const vals = n.entries.map((e) => this.expr(e.value, ctx, exp ? exp.val : undefined));
@@ -1798,7 +2216,7 @@ class Checker {
   }
 
   cast(n, ctx, line) {
-    const e = this.expr(n.expr, ctx);
+    const e = this.value(this.expr(n.expr, ctx), n.expr);
     const from = prune(e.t);
     const t = prune(this.resolveType(n.to, ctx));
     if (isSoft(from) || isSoft(t)) return { k: 'error', t: isSoft(t) ? ERR : t };
@@ -1858,8 +2276,9 @@ class Checker {
       params = types.map((_, i) => `$arg${i}`);
       body = { type: 'Call', callee: node, args: params.map((p) => ({ name: null, value: { type: 'Name', name: p, start: node.start, end: node.end } })), start: node.start, end: node.end };
     } else {
-      this.error(ctx, node, 'expected a lambda or a function name', 'like `x => x * 2`, `.price`, or `abs`');
-      return null;
+      // a function value: called once per element
+      params = types.map((_, i) => `$arg${i}`);
+      body = { type: 'Call', callee: node, args: params.map((p) => ({ name: null, value: { type: 'Name', name: p, start: node.start, end: node.end } })), start: node.start, end: node.end };
     }
     if (params.length !== types.length) {
       this.error(ctx, node, `this lambda takes ${params.length} parameter${params.length === 1 ? '' : 's'}, but ${types.length} ${types.length === 1 ? 'is' : 'are'} passed`, types.length === 2 ? 'like `(total, x) => total + x`' : null);
@@ -1885,11 +2304,15 @@ class Checker {
     if (callee.type === 'Name') {
       const name = callee.name;
       if (ctx.lookup(name) || this.globals.has(name)) {
-        this.error(ctx, callee, `\`${name}\` is a variable, not a function`);
+        const f = this.value(this.expr(callee, ctx), callee);
+        const ft = prune(f.t);
+        if (ft.k === 'fn') return this.callValue(f, n, ctx);
+        if (!isSoft(ft)) this.error(ctx, callee, `\`${name}\` is a variable of type ${ty(ft)}, not a function`);
         skipArgs();
-        return { k: 'error', t: ERR };
+        return { k: 'error', t: isSoft(ft) ? ft : ERR };
       }
       if (this.functions.has(name)) return this.userCall(this.functions.get(name), null, null, n, ctx);
+      if (this.externs.has(name)) return this.cCall(this.externs.get(name), n, ctx);
       if (this.records.has(name)) return this.construct(this.records.get(name), n.args, ctx, n);
       const vs = this.variants.get(name);
       if (vs) {
@@ -1929,7 +2352,7 @@ class Checker {
         this.error(ctx, callee.obj, `there is no \`${callee.obj.name}\` module`, `built-in functions are global: \`${callee.name}(...)\``);
         return { k: 'error', t: ERR };
       }
-      const obj = this.expr(callee.obj, ctx);
+      const obj = this.value(this.expr(callee.obj, ctx), callee.obj);
       const t = prune(obj.t);
       if (isSoft(t)) {
         skipArgs();
@@ -1938,6 +2361,11 @@ class Checker {
       if (t.k === 'thing' || t.k === 'enum') {
         const info = t.info;
         const decl = info.methods.get(callee.name);
+        const fnField = t.k === 'thing' && !decl && info.fieldMap && info.fieldMap.get(callee.name);
+        if (fnField && prune(fnField.type).k === 'fn') {
+          // a record field that holds a function
+          return this.callValue({ k: 'field', obj, field: fnField, t: fnField.type, line: this.line(callee) }, n, ctx);
+        }
         if (!decl) {
           skipArgs();
           if (t.k === 'thing' && info.fieldMap && info.fieldMap.has(callee.name)) this.error(ctx, callee, `\`${callee.name}\` is a field, not a method`, `read it without parentheses: \`.${callee.name}\``);
@@ -1952,8 +2380,10 @@ class Checker {
       }
       return this.builtinMethod(obj, t, callee, n, ctx);
     }
+    const f = this.value(this.expr(callee, ctx), callee);
+    if (prune(f.t).k === 'fn') return this.callValue(f, n, ctx);
     skipArgs();
-    this.error(ctx, callee, 'this expression is not callable');
+    if (!isSoft(f.t)) this.error(ctx, callee, `this expression is not callable: it is ${ty(f.t)}`);
     return { k: 'error', t: ERR };
   }
 
@@ -2008,11 +2438,6 @@ class Checker {
       const annot = p.annot ? this.resolveType(p.annot, ctx) : null;
       let e;
       if (a) {
-        if (a.value.type === 'Lambda') {
-          this.error(ctx, a.value, 'lambdas can only be passed to built-in collection functions', 'pass the data instead, or use `map`, `filter` or `fold`');
-          soft = true;
-          continue;
-        }
         e = this.expr(a.value, ctx, annot || undefined);
         if (annot) e = this.coerce(e, annot, ctx, a.value);
       } else if (p.default) {
@@ -2123,14 +2548,15 @@ class Checker {
       const range = this.range(node, ctx, true);
       return { kind: 'range', range, elem: range.t };
     }
-    const e = this.expr(node, ctx);
+    const e = this.value(this.expr(node, ctx), node);
     const t = prune(e.t);
     if (t.k === 'list') {
       if (hasHole(t.of)) this.error(ctx, node, 'cannot infer the element type of this list', 'annotate it, like `var items: [int] = []`');
       return { kind: 'list', ir: e, elem: prune(t.of), t };
     }
     if (t.k === 'text') return { kind: 'text', ir: e, elem: TEXT };
-    if (!isSoft(t)) this.error(ctx, node, `expected a list, range or string, found ${ty(t)}`, t.k === 'map' ? 'iterate over `m.keys()` or `m.values()`' : null);
+    if (t.k === 'set') return { kind: 'list', ir: { k: 'bi', op: 'map.keys', args: [e], t: listOf(t.of) }, elem: prune(t.of), t: listOf(t.of) };
+    if (!isSoft(t)) this.error(ctx, node, `expected a list, range, set or string, found ${ty(t)}`, t.k === 'map' ? 'iterate over `m.keys()` or `m.values()`' : null);
     return null;
   }
 
@@ -2174,6 +2600,14 @@ class Checker {
           return err;
         }
         return { ...base, params: lam.params, body: lam.body, out: ctx.temp(listOf(bt)).cname, t: listOf(bt) };
+      case 'find': {
+        if (bt.k !== 'bool' && !isSoft(bt)) {
+          this.error(ctx, args[1], `\`find\` needs a lambda returning \`bool\`, found ${ty(bt)}`);
+          return err;
+        }
+        const t = optOf(src.elem);
+        return { ...base, params: lam.params, body: lam.body, out: ctx.temp(t).cname, t };
+      }
       case 'filter':
       case 'any':
       case 'all':
@@ -2479,6 +2913,65 @@ class Checker {
         if (!e) return err;
         return { k: 'text', v: show(e.t), t: TEXT };
       }
+      case 'zip': {
+        const a = this.positional(n, ctx, name, 2);
+        if (!a) return err;
+        const x = this.value(this.expr(a[0], ctx), a[0]);
+        const y = this.value(this.expr(a[1], ctx), a[1]);
+        const tx = prune(x.t);
+        const tyy = prune(y.t);
+        if (tx.k !== 'list') return bad(x, a[0], 'two lists');
+        if (tyy.k !== 'list') return bad(y, a[1], 'two lists');
+        const t = listOf(tupleOf([prune(tx.of), prune(tyy.of)]));
+        return { k: 'bi', op: 'zip', args: [x, y], t };
+      }
+      case 'unique': {
+        const e = one();
+        if (!e) return err;
+        const v = this.value(e, n.args[0].value);
+        if (prune(v.t).k !== 'list') return bad(v, n.args[0].value, 'a list');
+        return { k: 'bi', op: 'list.unique', args: [v], t: prune(v.t) };
+      }
+      case 'clamp': {
+        const a = this.positional(n, ctx, name, 3);
+        if (!a) return err;
+        const vals = a.map((x) => this.value(this.expr(x, ctx), x));
+        if (!vals.every((v) => isNumeric(v.t))) return bad(vals.find((v) => !isNumeric(v.t)), a[0], 'numbers');
+        const isF = vals.some((v) => prune(v.t).k === 'float');
+        return { k: 'bi', op: 'clamp', args: isF ? vals.map((v) => this.toFloat(v)) : vals, t: isF ? FLOAT : INT };
+      }
+      case 'env': {
+        const e = one();
+        if (!e) return err;
+        if (prune(e.t).k !== 'text') return bad(e, n.args[0].value, 'a variable name string');
+        return { k: 'bi', op: 'env', args: [e], t: optOf(TEXT) };
+      }
+      case 'shell': {
+        const e = one();
+        if (!e) return err;
+        if (prune(e.t).k !== 'text') return bad(e, n.args[0].value, 'a command string');
+        return { k: 'bi', op: 'shell', args: [e], t: TEXT, line };
+      }
+      case 'now':
+        if (!this.positional(n, ctx, name, 0)) return err;
+        return { k: 'bi', op: 'now', args: [], t: FLOAT };
+      case 'format_time': {
+        const a = this.positional(n, ctx, name, 2);
+        if (!a) return err;
+        const t0 = this.expr(a[0], ctx);
+        const f = this.expr(a[1], ctx);
+        if (!isNumeric(t0.t)) return bad(t0, a[0], 'a time in seconds, like `now()`');
+        if (prune(f.t).k !== 'text') return bad(f, a[1], 'a format string, like "%Y-%m-%d %H:%M"');
+        return { k: 'bi', op: 'format_time', args: [this.toFloat(t0), f], t: TEXT };
+      }
+      case 'input_lines':
+        if (!this.positional(n, ctx, name, 0)) return err;
+        return { k: 'bi', op: 'input_lines', args: [], t: listOf(TEXT) };
+      case 'fail': {
+        const e = one();
+        if (!e) return err;
+        return { k: 'bi', op: 'fail', args: [this.asText(e, ctx, n.args[0].value)], t: NOTHING, line };
+      }
     }
     this.error(ctx, n, `\`${name}\` is not implemented`);
     return err;
@@ -2510,6 +3003,12 @@ class Checker {
         case 'is_number':
           if (!count(0)) return err;
           return ret('text.is_number', [], BOOL);
+        case 'parse_int':
+          if (!count(0)) return err;
+          return ret('text.parse_int', [], optOf(INT));
+        case 'parse_float':
+          if (!count(0)) return err;
+          return ret('text.parse_float', [], optOf(FLOAT));
         case 'chars': case 'lines':
           if (!count(0)) return err;
           return ret('text.' + name, [], listOf(TEXT));
@@ -2605,7 +3104,8 @@ class Checker {
     if (t.k === 'map') {
       switch (name) {
         case 'get':
-          if (!count(2)) return err;
+          if (!count(1, 2)) return err;
+          if (argNodes.length === 1) return ret('map.get_opt', [arg(0, t.key)], optOf(t.val));
           return ret('map.get', [arg(0, t.key), arg(1, t.val)], prune(t.val));
         case 'has':
           if (!count(1)) return err;
@@ -2628,6 +3128,38 @@ class Checker {
       }
       const guess = closest(name, MAP_METHODS);
       this.error(ctx, callee, `${ty(t)} has no method \`${name}\``, name === 'items' ? 'loop with two names: `for key, value in m`' : guess ? `did you mean \`.${guess}\`?` : null);
+      return err;
+    }
+    if (t.k === 'set') {
+      const of = prune(t.of);
+      switch (name) {
+        case 'add':
+          if (!count(1)) return err;
+          return ret('set.add', [arg(0, of)], NOTHING);
+        case 'remove':
+          if (!count(1)) return err;
+          return ret('map.remove', [arg(0, of)], BOOL);
+        case 'has':
+        case 'contains':
+          if (!count(1)) return err;
+          return ret('map.contains', [arg(0, of)], BOOL);
+        case 'clear':
+          if (!count(0)) return err;
+          return ret('map.clear', [], NOTHING);
+        case 'copy':
+          if (!count(0)) return err;
+          return ret('map.copy', [], t);
+        case 'to_list':
+          if (!count(0)) return err;
+          return ret('map.keys', [], listOf(of));
+        case 'union':
+        case 'intersect':
+        case 'minus':
+          if (!count(1)) return err;
+          return ret('set.' + name, [arg(0, t)], t);
+      }
+      const guess = closest(name, ['add', 'remove', 'has', 'clear', 'copy', 'to_list', 'union', 'intersect', 'minus']);
+      this.error(ctx, callee, `${ty(t)} has no method \`${name}\``, guess ? `did you mean \`.${guess}\`?` : null);
       return err;
     }
     this.error(ctx, callee, `${ty(t)} has no method \`${name}\``, isNumeric(t) ? `numeric functions are global, like \`${name}(x)\`` : null);

@@ -1,0 +1,5 @@
+-- more of the standard library
+print(clamp(15, 0, 10), clamp(-2.5, 0.0, 1.0), env("ANVIL_SURELY_UNSET_VAR"), shell("echo hi").trim())
+print(now() > 1.0e9, format_time(86400.0 * 365, "%Y").len)
+let lines = input_lines()
+print(lines.len, lines)

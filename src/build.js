@@ -76,6 +76,21 @@ function runtimeObject(opts) {
   return obj;
 }
 
+/** compiler and linker flags for the C libraries a program declares with `extern` */
+export function cdepFlags(cdeps) {
+  const cflags = [];
+  const libs = [];
+  if (!cdeps) return { cflags, libs };
+  for (const pkg of cdeps.pkgs || []) {
+    const r = spawnSync('pkg-config', ['--cflags', '--libs', pkg], { encoding: 'utf8' });
+    if (r.error) throw new Error('pkg-config is not installed; it is needed for `pkg` in extern blocks');
+    if (r.status !== 0) throw new Error(`pkg-config does not know the package \`${pkg}\`; is its development package installed?`);
+    for (const part of r.stdout.trim().split(/\s+/).filter(Boolean)) (part.startsWith('-l') || part.startsWith('-L') || part.startsWith('-Wl') ? libs : cflags).push(part);
+  }
+  for (const lib of cdeps.links || []) libs.push(lib.startsWith('-') ? lib : '-l' + lib);
+  return { cflags, libs };
+}
+
 /**
  * Compile C source to a native program.
  * @returns {{path: string, cached: boolean, ms: number}}
@@ -84,7 +99,8 @@ export function buildC(c, opts = {}) {
   const { cc, version } = findCompiler();
   const f = flags(opts);
   const runtime = runtimeObject(opts);
-  const key = hash(VERSION, c, cc, version, f.join(' '), runtime);
+  const extra = cdepFlags(opts.cdeps);
+  const key = hash(VERSION, c, cc, version, f.join(' '), runtime, extra.cflags.join(' '), extra.libs.join(' '));
   const binDir = join(cacheDir(), 'bin');
   mkdirSync(binDir, { recursive: true });
   const cached = join(binDir, key);
@@ -94,9 +110,13 @@ export function buildC(c, opts = {}) {
     writeFileSync(cFile, c);
     const tmp = cached + '.' + process.pid + '.tmp';
     const libs = hasGC() ? ['-lgc', '-lm'] : ['-lm'];
-    const r = spawnSync(cc, [...f, '-I', RUNTIME_DIR, cFile, runtime, '-o', tmp, ...libs], { encoding: 'utf8' });
+    const r = spawnSync(cc, [...f, ...extra.cflags, '-I', RUNTIME_DIR, cFile, runtime, '-o', tmp, ...extra.libs, ...libs], { encoding: 'utf8' });
     if (r.status !== 0) {
-      const err = new Error('The C compiler rejected the generated code. This is a bug in Anvil.\n' + (r.stderr || r.stdout).split('\n').slice(0, 30).join('\n'));
+      const usesC = opts.cdeps && (opts.cdeps.headers.length || opts.cdeps.links.length || opts.cdeps.pkgs.length);
+      const lead = usesC
+        ? 'The C compiler failed. The program declares C libraries with `extern`; check the header, library and function names and types.'
+        : 'The C compiler rejected the generated code. This is a bug in Anvil.';
+      const err = new Error(lead + '\n' + (r.stderr || r.stdout).split('\n').slice(0, 30).join('\n'));
       err.cFile = cFile;
       throw err;
     }

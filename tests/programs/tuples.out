@@ -1,0 +1,11 @@
+q=3 r=2
+1 one
+2 two
+3 three
+0 10 one
+1 20 two
+2 30 three
+(2, "two") one 3 [(1, "a"), (2, "b")]
+9.5 true true [(1, "z"), (2, "a"), (2, "b")]
+1 2 Fizz 4 Buzz Fizz 7 8 Fizz Buzz 11 Fizz 13 14 FizzBuzz 
+4 42 18.0

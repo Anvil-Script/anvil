@@ -10,6 +10,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdlib.h>
 #include <string.h>
 #include <math.h>
 
@@ -277,6 +278,18 @@ AnvText anv_ask(AnvText prompt, bool has_prompt);
 AnvText anv_prompt(AnvText prompt, bool has_prompt, int line);
 void anv_wait(double seconds);
 double anv_time(void);
+const char *anv_cstr(AnvText t);
+AnvText anv_text_from_cstr(const char *s);
+bool anv_parse_int(AnvText t, int64_t *out);
+bool anv_parse_float(AnvText t, double *out);
+AnvText anv_shell(AnvText cmd, int line);
+double anv_now(void);
+AnvText anv_format_time(double t, AnvText fmt);
+L_s *anv_input_lines(void);
+
+/* a function value: code and the variables it captured */
+typedef struct { void *fn; void *env; } AnvFn;
+static inline bool anv_fn_eq(AnvFn a, AnvFn b) { return a.fn == b.fn && a.env == b.env; }
 L_s *anv_args(void);
 AnvText anv_read_file(AnvText path, int line);
 void anv_write_file(AnvText path, AnvText content, bool append, int line);

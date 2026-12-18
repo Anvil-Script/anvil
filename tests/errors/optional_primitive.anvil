@@ -1,2 +1,0 @@
--- expect: only `type` values can be optional; `int` always has a value
-fn find(xs: [int]) -> int? = none

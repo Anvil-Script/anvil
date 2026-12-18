@@ -1,0 +1,14 @@
+-- calling C libraries
+
+extern "math.h"
+    link "m"
+    fn cbrt(x: float) -> float
+    fn hypot(x: c_double, y: c_double) -> c_double
+
+extern "stdlib.h"
+    fn labs(x: c_long) -> c_long
+
+extern "string.h"
+    fn strlen(s: str) -> c_size
+
+print(cbrt(27.0), hypot(3.0, 4.0), labs(-7), strlen("anvil"))

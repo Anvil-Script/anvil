@@ -1,2 +1,2 @@
--- expect: lambdas can only be passed to collection functions
+-- expect: cannot infer the type of lambda parameter `x`
 let double = x => x * 2

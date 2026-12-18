@@ -261,6 +261,7 @@ class Parser {
           break;
         }
         case 'test': node = this.testDecl(top); break;
+        case 'extern': node = this.externDecl(top); break;
         case 'else': this.fail('`else` without a matching `if`', tok, 'align `else` with its `if`'); break;
         default: node = this.simple();
       }
@@ -293,6 +294,20 @@ class Parser {
   letDecl() {
     const start = this.next();
     const mutable = start.v === 'var';
+    if (this.atOp('(')) {
+      // destructuring: let (a, b) = pair
+      this.next();
+      const names = [];
+      while (!this.atOp(')')) {
+        names.push(this.expectName('a variable name').v);
+        if (!this.eatOp(',')) break;
+      }
+      this.expectOp(')', 'to close the names');
+      if (names.length < 2) this.fail('destructuring needs at least two names', start);
+      this.expectOp('=', 'after the names');
+      const value = this.expr();
+      return this.endStatement(this.node('Let', start, { mutable, name: null, names, annot: null, value }));
+    }
     const name = this.expectName('a variable name');
     let annot = null;
     let value = null;
@@ -425,6 +440,71 @@ class Parser {
     return this.node('Enum', start, { name: name.v, nameSpan: { start: name.s, end: name.e }, members });
   }
 
+  /**
+   * extern "header.h"
+   *     link "m"            -- a library to link (-lm)
+   *     pkg "raylib"         -- a pkg-config package (cflags and libs)
+   *     fn cbrt(x: float) -> float
+   */
+  externDecl(top) {
+    const start = this.next();
+    if (!top) this.fail('`extern` must be at the top level', start);
+    let header = null;
+    if (this.peek().t === 'string') header = this.stringLit('a header name');
+    if (this.at('comment')) this.next();
+    if (!this.at('newline')) this.fail(`expected end of line after \`extern\`, found ${this.describe(this.peek())}`);
+    this.next();
+    if (!this.at('indent')) this.fail('expected the C declarations, indented on the following lines', this.peek(), 'like `fn cbrt(x: float) -> float`');
+    this.next();
+    const links = [];
+    const pkgs = [];
+    const fns = [];
+    const members = [];
+    while (!this.at('dedent') && !this.at('eof')) {
+      const tok = this.peek();
+      if (tok.t === 'newline') {
+        this.next();
+        continue;
+      }
+      if (tok.t === 'comment') {
+        this.next();
+        members.push({ type: 'Comment', text: tok.v, start: tok.s, end: tok.e });
+        if (this.at('newline')) this.next();
+        continue;
+      }
+      if (tok.t === 'name' && (tok.v === 'link' || tok.v === 'pkg')) {
+        this.next();
+        const value = this.stringLit(tok.v === 'link' ? 'a library name' : 'a pkg-config package name');
+        const m = { type: tok.v === 'link' ? 'Link' : 'Pkg', value, start: tok.s, end: this.prev().e };
+        (tok.v === 'link' ? links : pkgs).push(value);
+        members.push(m);
+        this.endStatement({});
+        continue;
+      }
+      if (tok.t === 'name' && tok.v === 'fn') {
+        this.next();
+        const name = this.expectName('a C function name');
+        const params = this.params();
+        const returns = this.eatOp('->') ? this.type() : null;
+        const fn = { type: 'ExternFn', name: name.v, nameSpan: { start: name.s, end: name.e }, params, returns, start: tok.s, end: this.prev().e };
+        fns.push(fn);
+        members.push(fn);
+        this.endStatement({});
+        continue;
+      }
+      this.fail(`expected \`fn\`, \`link\` or \`pkg\` in an extern block, found ${this.describe(tok)}`, tok);
+    }
+    if (this.at('dedent')) this.next();
+    return this.node('Extern', start, { header, links, pkgs, fns, members });
+  }
+
+  stringLit(what) {
+    const tok = this.peek();
+    if (tok.t !== 'string' || tok.v.some((p) => p.src !== undefined)) this.fail(`expected ${what} in quotes`, tok);
+    this.next();
+    return tok.v.map((p) => p.lit).join('');
+  }
+
   testDecl(top) {
     const start = this.next();
     if (!top) this.fail('tests must be declared at the top level', start);
@@ -483,8 +563,26 @@ class Parser {
 
   forStmt() {
     const start = this.next();
-    const vars = [this.expectName('a loop variable').v];
-    if (this.eatOp(',')) vars.push(this.expectName('a second loop variable').v);
+    const vars = [];
+    let pattern = null;
+    const names = () => {
+      this.expectOp('(');
+      const out = [];
+      while (!this.atOp(')')) {
+        out.push(this.expectName('a name').v);
+        if (!this.eatOp(',')) break;
+      }
+      this.expectOp(')', 'to close the names');
+      return out;
+    };
+    if (this.atOp('(')) pattern = names();
+    else {
+      vars.push(this.expectName('a loop variable').v);
+      if (this.eatOp(',')) {
+        if (this.atOp('(')) pattern = names();
+        else vars.push(this.expectName('a second loop variable').v);
+      }
+    }
     if (!this.atKw('in')) {
       if (this.atOp('=')) this.fail('loops iterate over a range or a collection', this.peek(), 'write `for i in 0..10`');
       this.expectKw('in', 'after the loop variable');
@@ -494,7 +592,7 @@ class Parser {
     this.loops++;
     const body = this.block('after the loop header');
     this.loops--;
-    return this.node('For', start, { vars, iter, body });
+    return this.node('For', start, { vars, pattern, iter, body });
   }
 
   whileStmt() {
@@ -576,6 +674,17 @@ class Parser {
 
   pattern() {
     const tok = this.peek();
+    if (tok.t === 'op' && tok.v === '(') {
+      this.next();
+      const items = [];
+      while (!this.atOp(')')) {
+        items.push(this.pattern());
+        if (!this.eatOp(',')) break;
+      }
+      this.expectOp(')', 'to close the pattern');
+      if (items.length === 1) return items[0];
+      return { type: 'PTuple', items, start: tok.s, end: this.prev().e };
+    }
     if (tok.t === 'name' && tok.v === '_') {
       this.next();
       return { type: 'PWild', start: tok.s, end: tok.e };
@@ -656,10 +765,13 @@ class Parser {
     } else if (tok.t === 'op' && tok.v === '{') {
       this.next();
       const key = this.type();
-      this.expectOp(':', 'between the key and value types');
-      const value = this.type();
-      this.expectOp('}', 'to close the map type');
-      t = { type: 'TMap', key, value, start: tok.s, end: this.prev().e };
+      if (this.eatOp('}')) t = { type: 'TSet', of: key, start: tok.s, end: this.prev().e };
+      else {
+        this.expectOp(':', 'between the key and value types');
+        const value = this.type();
+        this.expectOp('}', 'to close the map type');
+        t = { type: 'TMap', key, value, start: tok.s, end: this.prev().e };
+      }
     } else if (tok.t === 'op' && tok.v === '(') {
       this.next();
       const params = [];
@@ -667,16 +779,19 @@ class Parser {
         params.push(this.type());
         if (!this.eatOp(',')) break;
       }
-      this.expectOp(')', 'to close the parameter types');
-      this.expectOp('->', 'in a function type');
-      const ret = this.type();
-      t = { type: 'TFn', params, ret, start: tok.s, end: this.prev().e };
+      this.expectOp(')', 'to close the types');
+      if (this.eatOp('->')) {
+        const ret = this.type();
+        t = { type: 'TFn', params, ret, start: tok.s, end: this.prev().e };
+      } else if (params.length >= 2) t = { type: 'TTuple', items: params, start: tok.s, end: this.prev().e };
+      else if (params.length === 1) t = params[0];
+      else this.fail('expected `->` after `()`', this.peek(), 'a function type looks like `() -> int`');
     } else if (tok.t === 'name' && (!tok.kw || tok.v === 'none')) {
       this.next();
       const fixes = { string: 'str', String: 'str', text: 'str', integer: 'int', i64: 'int', double: 'float', f64: 'float', number: 'float', boolean: 'bool', list: '[T]', dict: '{K: V}', void: 'none' };
       if (fixes[tok.v]) this.fail(`unknown type \`${tok.v}\``, tok, `did you mean \`${fixes[tok.v]}\`?`);
       t = { type: 'TName', name: tok.v, start: tok.s, end: tok.e };
-    } else this.fail(`expected a type, found ${this.describe(tok)}`, tok, 'types: int, float, bool, str, [T], {K: V}, (A) -> B, or a type name');
+    } else this.fail(`expected a type, found ${this.describe(tok)}`, tok, 'types: int, float, bool, str, [T], {K: V}, {T}, (A, B), (A) -> B, or a type name');
     if (this.atOp('?')) {
       this.next();
       t.nullable = true;
@@ -699,15 +814,13 @@ class Parser {
     const t = this.peek();
     if (t.t === 'name' && !t.kw && this.atOp('=>', 1)) return true;
     if (t.t === 'op' && t.v === '(') {
-      let k = 1;
-      if (this.atOp(')', k)) return this.atOp('=>', k + 1);
-      for (;;) {
+      let depth = 0;
+      for (let k = 0; ; k++) {
         const n = this.peek(k);
-        if (!(n.t === 'name' && !n.kw)) return false;
-        k++;
-        if (this.atOp(')', k)) return this.atOp('=>', k + 1);
-        if (!this.atOp(',', k)) return false;
-        k++;
+        if (n.t === 'eof' || n.t === 'newline') return false;
+        if (n.t === 'op' && (n.v === '(' || n.v === '[' || n.v === '{')) depth++;
+        if (n.t === 'op' && (n.v === ')' || n.v === ']' || n.v === '}')) depth--;
+        if (depth === 0) return this.atOp('=>', k + 1);
       }
     }
     return false;
@@ -716,16 +829,21 @@ class Parser {
   lambda() {
     const start = this.peek();
     const params = [];
+    const types = [];
     if (this.eatOp('(')) {
       while (!this.atOp(')')) {
         params.push(this.expectName('a parameter name').v);
+        types.push(this.eatOp(':') ? this.type() : null);
         if (!this.eatOp(',')) break;
       }
       this.expectOp(')');
-    } else params.push(this.next().v);
+    } else {
+      params.push(this.next().v);
+      types.push(null);
+    }
     this.expectOp('=>');
     const body = this.expr();
-    return this.node('Lambda', start, { params, body });
+    return this.node('Lambda', start, types.some(Boolean) ? { params, paramTypes: types, body } : { params, body });
   }
 
   ifExpr() {
@@ -788,9 +906,19 @@ class Parser {
     return this.comparison();
   }
 
+  coalesce() {
+    const start = this.peek();
+    let left = this.rangeExpr();
+    while (this.atOp('??')) {
+      this.next();
+      left = this.node('Binary', start, { op: '??', left, right: this.rangeExpr() });
+    }
+    return left;
+  }
+
   comparison() {
     const start = this.peek();
-    const first = this.rangeExpr();
+    const first = this.coalesce();
     if (this.atKw('is')) {
       this.next();
       const negate = !!this.eatKw('not');
@@ -809,7 +937,7 @@ class Parser {
       this.next();
       if (op === 'not in') this.next();
       ops.push(op);
-      items.push(this.rangeExpr());
+      items.push(this.coalesce());
     }
     return ops.length ? this.node('Compare', start, { ops, items }) : first;
   }
@@ -984,6 +1112,15 @@ class Parser {
         if (tok.v === '(') {
           this.next();
           const inner = this.expr();
+          if (this.atOp(',')) {
+            const items = [inner];
+            while (this.eatOp(',')) {
+              if (this.atOp(')')) break;
+              items.push(this.expr());
+            }
+            this.expectOp(')', 'to close the tuple');
+            return this.node('Tuple', tok, { items });
+          }
           this.expectOp(')', 'to close the parenthesis');
           inner.parens = true;
           return inner;
@@ -1012,6 +1149,24 @@ class Parser {
   mapLit() {
     const start = this.next();
     const entries = [];
+    if (!this.atOp('}')) {
+      const first = this.expr();
+      if (!this.atOp(':')) {
+        const items = [first];
+        while (this.eatOp(',')) {
+          if (this.atOp('}')) break;
+          items.push(this.expr());
+        }
+        this.expectOp('}', 'to close the set');
+        return this.node('Set', start, { items });
+      }
+      this.next();
+      entries.push({ key: first, value: this.expr() });
+      if (!this.eatOp(',')) {
+        this.expectOp('}', 'to close the map');
+        return this.node('Map', start, { entries });
+      }
+    }
     while (!this.atOp('}')) {
       const key = this.expr();
       this.expectOp(':', 'between a key and its value');

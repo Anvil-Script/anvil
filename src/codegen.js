@@ -2,7 +2,7 @@
 // Every list, map, record and enum type used by the program gets its own C
 // struct and functions, so an `[int]` is a plain int64_t array underneath.
 
-import { INT, FLOAT, BOOL, TEXT, listOf, prune, mangle, show, pointerFree, ordered } from './types.js';
+import { INT, FLOAT, BOOL, TEXT, listOf, mapOf, prune, mangle, show, pointerFree, ordered, hashable } from './types.js';
 
 export const VERSION = '0.2.0';
 
@@ -13,10 +13,15 @@ export function settle(t) {
     t.ref = INT;
     return INT;
   }
-  if (t.k === 'list') settle(t.of);
+  if (t.k === 'list' || t.k === 'set' || t.k === 'opt') settle(t.of);
   if (t.k === 'map') {
     settle(t.key);
     settle(t.val);
+  }
+  if (t.k === 'tuple') t.items.forEach(settle);
+  if (t.k === 'fn') {
+    t.params.forEach(settle);
+    settle(t.ret);
   }
   return prune(t);
 }
@@ -76,6 +81,22 @@ class Gen {
 
   use(t) {
     t = settle(t);
+    if (t.k === 'fn') {
+      t.params.forEach((p) => this.use(p));
+      this.use(t.ret);
+      return t;
+    }
+    if ((t.k === 'tuple' || t.k === 'opt' || t.k === 'set') && !this.types.has(mangle(t))) {
+      // held by value: what they hold is declared first
+      if (t.k === 'tuple') t.items.forEach((x) => this.use(x));
+      if (t.k === 'opt') this.use(t.of);
+      if (t.k === 'set') {
+        this.use(mapOf(t.of, BOOL));
+        this.use(listOf(t.of));
+      }
+      this.types.set(mangle(t), t);
+      return t;
+    }
     if (t.k === 'list' || t.k === 'map' || t.k === 'thing' || t.k === 'enum') {
       const m = mangle(t);
       if (!this.types.has(m)) {
@@ -107,6 +128,11 @@ class Gen {
       case 'thing':
       case 'enum': return t.info.cname + ' *';
       case 'nil': return 'void *';
+      case 'set': return this.sname(t) + ' *';
+      case 'tuple': return 'Tup_' + mangle(t);
+      case 'opt': return 'Opt_' + mangle(t);
+      case 'fn': return 'AnvFn';
+      case 'cptr': return 'void *';
       default: throw new Error('codegen: no C type for ' + show(t));
     }
   }
@@ -117,6 +143,7 @@ class Gen {
     if (t.k === 'list') return 'L_' + mangle(t.of);
     if (t.k === 'map') return 'M_' + mangle(t.key) + mangle(t.val);
     if (t.k === 'thing' || t.k === 'enum') return t.info.cname;
+    if (t.k === 'set') return 'M_' + mangle(t.of) + 'b';
     throw new Error('codegen: no struct for ' + show(t));
   }
 
@@ -127,6 +154,9 @@ class Gen {
       case 'float': return '0.0';
       case 'bool': return 'false';
       case 'text': return 'ANV_TEXT("", 0, true)';
+      case 'tuple':
+      case 'opt':
+      case 'fn': return `((${this.ctype(t)}){0})`;
       default: return 'NULL';
     }
   }
@@ -135,7 +165,7 @@ class Gen {
   empty(t) {
     t = this.use(t);
     if (t.k === 'list') return `${this.sname(t)}_new(0)`;
-    if (t.k === 'map') return `${this.sname(t)}_new()`;
+    if (t.k === 'map' || t.k === 'set') return `${this.sname(t)}_new()`;
     return this.zero(t);
   }
 
@@ -144,6 +174,9 @@ class Gen {
     switch (t.k) {
       case 'int': case 'float': case 'bool': return `((${a}) == (${b}))`;
       case 'text': return `eq_s(${a}, ${b})`;
+      case 'set': return `eq_${mangle(mapOf(t.of, BOOL))}(${a}, ${b})`;
+      case 'fn': return `anv_fn_eq(${a}, ${b})`;
+      case 'cptr': return `((${a}) == (${b}))`;
       default: return `eq_${mangle(t)}(${a}, ${b})`;
     }
   }
@@ -178,6 +211,9 @@ class Gen {
       case 'float': return `anv_sb_float(${sb}, ${a})`;
       case 'bool': return `anv_sb_bool(${sb}, ${a})`;
       case 'text': return quoted ? `anv_sb_quoted(${sb}, ${a})` : `anv_sb_text(${sb}, ${a})`;
+      case 'opt': return `show_${mangle(t)}(${sb}, ${a}, ${quoted ? 'true' : 'false'})`;
+      case 'fn': return `anv_sb_lit(${sb}, "<function>")`;
+      case 'cptr': return `anv_sb_lit(${sb}, "<cptr>")`;
       default: return `show_${mangle(t)}(${sb}, ${a})`;
     }
   }
@@ -197,7 +233,12 @@ class Gen {
         const s = cString(e.v);
         return `ANV_TEXT(${s.c}, ${s.len}, ${s.ascii})`;
       }
-      case 'nil': return prune(e.t).k === 'thing' ? `((${this.ctype(e.t)})NULL)` : 'NULL';
+      case 'nil': {
+        const t = prune(e.t);
+        if (t.k === 'thing') return `((${this.ctype(e.t)})NULL)`;
+        if (t.k === 'opt') return this.zero(t);
+        return 'NULL';
+      }
       case 'local':
       case 'global':
         return e.name;
@@ -219,7 +260,61 @@ class Gen {
       case 'concat': return `anv_text_concat(${this.expr(e.a)}, ${this.expr(e.b)})`;
       case 'logic': return `(${this.expr(e.a)} ${e.op === 'and' ? '&&' : '||'} ${this.expr(e.b)})`;
       case 'cmp': return this.cmp(e);
-      case 'isnil': return `(${this.expr(e.e)} ${e.negate ? '!=' : '=='} NULL)`;
+      case 'isnil':
+        if (prune(e.e.t).k === 'opt') return `(${e.negate ? '' : '!'}(${this.expr(e.e)}).has)`;
+        return `(${this.expr(e.e)} ${e.negate ? '!=' : '=='} NULL)`;
+      case 'some': return `((${this.ctype(e.t)}){true, ${this.expr(e.e)}})`;
+      case 'unwrap_opt': {
+        const o = this.fresh('_o');
+        const msg = cString(`expected \`${show(e.t)}\`, found \`none\``).c;
+        return `({ ${this.ctype(e.e.t)} ${o} = ${this.expr(e.e)}; if (ANV_UNLIKELY(!${o}.has)) anv_crash(${e.line || 0}, "%s", ${msg}); ${o}.v; })`;
+      }
+      case 'coalesce': {
+        const at = prune(e.a.t);
+        const o = this.fresh('_o');
+        if (at.k === 'opt') {
+          const keep = prune(e.t).k === 'opt' ? o : `${o}.v`;
+          return `({ ${this.ctype(at)} ${o} = ${this.expr(e.a)}; ${o}.has ? ${keep} : (${this.expr(e.b)}); })`;
+        }
+        return `({ ${this.ctype(at)} ${o} = ${this.expr(e.a)}; ${o} ? ${o} : (${this.expr(e.b)}); })`;
+      }
+      case 'tuple': return `((${this.ctype(e.t)}){${e.items.map((x) => this.expr(x)).join(', ')}})`;
+      case 'tuple_get': return `(${this.expr(e.e)}).a${e.i}`;
+      case 'set': {
+        const S = this.sname(e.t);
+        if (!e.items.length) return `${S}_new()`;
+        const v = this.fresh('_s');
+        return `({ ${S} *${v} = ${S}_new(); ${e.items.map((x) => `${S}_set(${v}, ${this.expr(x)}, true);`).join(' ')} ${v}; })`;
+      }
+      case 'closure': {
+        const lam = e.lam;
+        if (!lam.captures.length && !lam.self) return `((AnvFn){ (void *)${lam.cname}, NULL })`;
+        const env = this.fresh('_env');
+        const sets = lam.captures.map((c) => `${env}->${c.to} = ${c.from};`);
+        if (lam.self) sets.push(`${env}->me = me;`);
+        return `({ Env_${lam.cname} *${env} = anv_alloc(sizeof(Env_${lam.cname})); ${sets.join(' ')} (AnvFn){ (void *)${lam.cname}, ${env} }; })`;
+      }
+      case 'fn_ref': return `((AnvFn){ (void *)${e.cname}, NULL })`;
+      case 'call_fn': {
+        const ft = prune(e.f.t);
+        const f = this.fresh('_f');
+        const sig = `${this.ctype(ft.ret)} (*)(void *${ft.params.map((p) => ', ' + this.ctype(p)).join('')})`;
+        const args = e.args.map((a) => ', ' + this.expr(a)).join('');
+        return `({ AnvFn ${f} = ${this.expr(e.f)}; ((${sig})${f}.fn)(${f}.env${args}); })`;
+      }
+      case 'ccall': {
+        const ext = e.ext;
+        const args = e.args.map((a, i) => (ext.params[i].c === 'const char *' ? `anv_cstr(${this.expr(a)})` : `(${ext.params[i].c})(${this.expr(a)})`));
+        const call = `${ext.name}(${args.join(', ')})`;
+        switch (prune(ext.ret).k) {
+          case 'nothing': return call;
+          case 'text': return `anv_text_from_cstr(${call})`;
+          case 'int': return `((int64_t)${call})`;
+          case 'float': return `((double)${call})`;
+          case 'bool': return `((bool)(${call}))`;
+          default: return `((void *)${call})`;
+        }
+      }
       case 'with_temps': return `(${e.temps.map((t) => `${t.name} = ${this.expr(t.e)}`).join(', ')}, ${this.expr(e.e)})`;
       case 'cond': return `(${this.expr(e.c)} ? ${this.expr(e.a)} : ${this.expr(e.b)})`;
       case 'call': {
@@ -398,6 +493,10 @@ class Gen {
         loop([`${L}_add(${e.out}, ${body()});`]);
         return result(e.out);
       }
+      case 'find':
+        lines.push(`${e.out} = ${this.zero(e.t)};`);
+        loop([`if (${body()}) { ${e.out} = (${this.ctype(e.t)}){true, ${item}}; break; }`]);
+        return result(e.out);
       case 'filter': {
         const L = this.sname(e.t);
         lines.push(`${e.out} = ${L}_new(0);`);
@@ -647,6 +746,50 @@ class Gen {
       case 'hex': return `anv_hex(${a[0]})`;
       case 'bin': return `anv_bin(${a[0]})`;
       case 'time': return 'anv_time()';
+      case 'now': return 'anv_now()';
+      case 'shell': return `anv_shell(${a[0]}, ${line})`;
+      case 'format_time': return `anv_format_time(${a[0]}, ${a[1]})`;
+      case 'input_lines': return 'anv_input_lines()';
+      case 'fail': {
+        const m = this.fresh('_m');
+        return `({ AnvText ${m} = ${a[0]}; anv_crash(${line}, "%.*s", (int)ANV_LEN(${m}), ${m}.p); })`;
+      }
+      case 'env': {
+        const v = this.fresh('_v');
+        const O = this.ctype(e.t);
+        return `({ const char *${v} = getenv(anv_cstr(${a[0]})); ${v} ? (${O}){true, anv_text_from_cstr(${v})} : (${O}){0}; })`;
+      }
+      case 'clamp': {
+        const T = this.ctype(e.t);
+        const [x, lo, hi] = ['_x', '_lo', '_hi'].map((n) => this.fresh(n));
+        return `({ ${T} ${x} = ${a[0]}, ${lo} = ${a[1]}, ${hi} = ${a[2]}; ${x} < ${lo} ? ${lo} : ${x} > ${hi} ? ${hi} : ${x}; })`;
+      }
+      case 'text.parse_int':
+      case 'text.parse_float': {
+        const isInt = op === 'text.parse_int';
+        const v = this.fresh('_v');
+        const O = this.ctype(e.t);
+        return `({ ${isInt ? 'int64_t' : 'double'} ${v}; anv_parse_${isInt ? 'int' : 'float'}(${a[0]}, &${v}) ? (${O}){true, ${v}} : (${O}){0}; })`;
+      }
+      case 'map.get_opt': {
+        const M = this.sname(e.args[0].t);
+        const [mv, ev] = ['_m', '_e'].map((n) => this.fresh(n));
+        const O = this.ctype(e.t);
+        return `({ ${M} *${mv} = ${a[0]}; int64_t ${ev} = ${M}_find(${mv}, ${a[1]}); ${ev} < 0 ? (${O}){0} : (${O}){true, ${mv}->vals[${ev}]}; })`;
+      }
+      case 'set.add': return `${this.sname(e.args[0].t)}_set(${a[0]}, ${a[1]}, true)`;
+      case 'set.union':
+      case 'set.intersect':
+      case 'set.minus': return `set_${op.slice(4)}_${mangle(e.args[0].t)}(${a[0]}, ${a[1]})`;
+      case 'list.unique': return `${this.sname(e.args[0].t)}_unique(${a[0]})`;
+      case 'zip': {
+        const [x, y, r, n, i] = ['_x', '_y', '_r', '_n', '_i'].map((v) => this.fresh(v));
+        const LX = this.sname(e.args[0].t);
+        const LY = this.sname(e.args[1].t);
+        const LR = this.sname(e.t);
+        const T = this.ctype(prune(e.t).of);
+        return `({ ${LX} *${x} = ${a[0]}; ${LY} *${y} = ${a[1]}; int64_t ${n} = ${x}->len < ${y}->len ? ${x}->len : ${y}->len; ${LR} *${r} = ${LR}_new(${n}); for (int64_t ${i} = 0; ${i} < ${n}; ${i}++) ${r}->items[${i}] = (${T}){${x}->items[${i}], ${y}->items[${i}]}; ${r}->len = ${n}; ${r}; })`;
+      }
       case 'sleep': return `anv_wait(${a[0]})`;
       case 'exit': return `anv_exit((int)${a[0]})`;
       case 'args': return 'anv_args()';
@@ -870,6 +1013,24 @@ class Gen {
     return `static ${this.ctype(inst.ret)} ${inst.cname}(${params.join(', ') || 'void'})`;
   }
 
+  lambdaSignature(lam) {
+    const params = lam.params.map((p) => `, ${this.ctype(p.type)} ${p.cname}`).join('');
+    return `static ${this.ctype(lam.ret)} ${lam.cname}(void *env_${params})`;
+  }
+
+  lambdaFunction(lam, sig) {
+    const out = [`${sig} {`];
+    if (lam.captures.length || lam.self) out.push(`  Env_${lam.cname} *env = env_;`);
+    else out.push('  (void)env_;');
+    for (const c of lam.captures) out.push(`  ${this.ctype(c.t)} ${c.to} = env->${c.to};`);
+    if (lam.self) out.push(`  ${this.ctype(lam.self)} me = env->me;`);
+    this.locals(lam.locals, out, '  ');
+    const body = this.expr(lam.body);
+    out.push(prune(lam.ret).k === 'nothing' ? `  ${body};` : `  return ${body};`);
+    out.push('}');
+    return out.join('\n');
+  }
+
   locals(vars, out, I) {
     for (const v of vars) out.push(`${I}${this.ctype(v.type)} ${v.cname} = ${this.zero(v.type)};`);
   }
@@ -890,6 +1051,7 @@ class Gen {
 
   typeDecls() {
     const forward = [];
+    const byValue = []; // tuples and optionals: complete before anything holds them
     const structs = [];
     const protos = [];
     const bodies = [];
@@ -901,6 +1063,23 @@ class Gen {
         structs.push(`struct ${info.cname} {\n${fields.join('\n') || '  char _empty;'}\n};`);
         protos.push(`static bool eq_${m}(${info.cname} *a, ${info.cname} *b);`, `static void show_${m}(AnvSB *sb, ${info.cname} *v);`);
         bodies.push(this.thingSupport(m, info));
+      } else if (t.k === 'tuple') {
+        const T = this.ctype(t);
+        forward.push(`typedef struct ${T} ${T};`);
+        byValue.push(`struct ${T} { ${t.items.map((x, i) => `${this.ctype(x)} a${i};`).join(' ')} };`);
+        protos.push(`static bool eq_${m}(${T} a, ${T} b);`, `static void show_${m}(AnvSB *sb, ${T} v);`);
+        if (ordered(t)) protos.push(`static int cmp_${m}(${T} a, ${T} b);`);
+        if (hashable(t)) protos.push(`static uint64_t hash_${m}(${T} v);`);
+        bodies.push(this.tupleSupport(m, t));
+      } else if (t.k === 'opt') {
+        const T = this.ctype(t);
+        forward.push(`typedef struct ${T} ${T};`);
+        byValue.push(`struct ${T} { bool has; ${this.ctype(t.of)} v; };`);
+        protos.push(`static bool eq_${m}(${T} a, ${T} b);`, `static void show_${m}(AnvSB *sb, ${T} v, bool quoted);`);
+        bodies.push(this.optSupport(m, t));
+      } else if (t.k === 'set') {
+        protos.push(`static void show_${m}(AnvSB *sb, ${this.ctype(t)} v);`);
+        bodies.push(this.setSupport(m, t));
       } else if (t.k === 'enum') {
         const info = t.info;
         forward.push(`typedef struct ${info.cname} ${info.cname};`);
@@ -928,7 +1107,7 @@ class Gen {
         bodies.push(this.mapSupport(m, t));
       }
     }
-    return [forward.join('\n'), structs.join('\n'), protos.join('\n'), bodies.join('\n\n')].filter(Boolean).join('\n\n');
+    return [forward.join('\n'), byValue.join('\n'), structs.join('\n'), protos.join('\n'), bodies.join('\n\n')].filter(Boolean).join('\n\n');
   }
 
   thingSupport(m, info) {
@@ -954,6 +1133,55 @@ class Gen {
       `  anv_sb_char(sb, ')');`,
       `  anv_show_depth--;`,
       `}`,
+    ].join('\n');
+  }
+
+  tupleSupport(m, t) {
+    const T = this.ctype(t);
+    const parts = t.items.map((x, i) => ({ t: settle(x), f: `a${i}` }));
+    const out = [
+      `static bool eq_${m}(${T} a, ${T} b) { return ${parts.map((p) => this.eqC(p.t, `a.${p.f}`, `b.${p.f}`)).join(' && ')}; }`,
+      `static void show_${m}(AnvSB *sb, ${T} v) {`,
+      `  anv_sb_char(sb, '(');`,
+      ...parts.map((p, i) => `  ${i ? 'anv_sb_add(sb, ", ", 2); ' : ''}${this.showInto('sb', p.t, `v.${p.f}`, true)};`),
+      `  anv_sb_char(sb, ')');`,
+      `}`,
+    ];
+    if (ordered(t)) {
+      out.push(`static int cmp_${m}(${T} a, ${T} b) {`, '  int c;', ...parts.map((p) => `  if ((c = ${this.cmpC(p.t, `a.${p.f}`, `b.${p.f}`)})) return c;`), '  return 0;', '}');
+    }
+    if (hashable(t)) {
+      out.push(`static uint64_t hash_${m}(${T} v) {`, '  uint64_t h = 0x9E3779B97F4A7C15u;', ...parts.map((p) => `  h = (h ^ ${this.hashC(p.t, `v.${p.f}`)}) * 0x100000001B3u;`), '  return h;', '}');
+    }
+    return out.join('\n');
+  }
+
+  optSupport(m, t) {
+    const T = this.ctype(t);
+    const of = settle(t.of);
+    return [
+      `static bool eq_${m}(${T} a, ${T} b) { return a.has == b.has && (!a.has || ${this.eqC(of, 'a.v', 'b.v')}); }`,
+      `static void show_${m}(AnvSB *sb, ${T} v, bool quoted) {`,
+      `  if (!v.has) { anv_sb_add(sb, "none", 4); return; }`,
+      of.k === 'text' ? `  if (quoted) anv_sb_quoted(sb, v.v); else anv_sb_text(sb, v.v);` : `  (void)quoted; ${this.showInto('sb', of, 'v.v', true)};`,
+      `}`,
+    ].join('\n');
+  }
+
+  setSupport(m, t) {
+    const M = this.sname(t);
+    const K = this.ctype(t.of);
+    const of = settle(t.of);
+    const each = (set, body) => `for (int64_t e = 0; e < ${set}->used; e++) { if (!${set}->hashes[e]) continue; ${K} k = ${set}->keys[e]; ${body} }`;
+    return [
+      `static void show_${m}(AnvSB *sb, ${M} *v) {`,
+      `  anv_sb_char(sb, '{'); bool first = true;`,
+      `  ${each('v', `if (!first) anv_sb_add(sb, ", ", 2); first = false; ${this.showInto('sb', of, 'k', true)};`)}`,
+      `  anv_sb_char(sb, '}');`,
+      `}`,
+      `static __attribute__((unused)) ${M} *set_union_${m}(${M} *a, ${M} *b) { ${M} *r = ${M}_copy(a); ${each('b', `${M}_set(r, k, true);`)} return r; }`,
+      `static __attribute__((unused)) ${M} *set_intersect_${m}(${M} *a, ${M} *b) { ${M} *r = ${M}_new(); ${each('a', `if (${M}_contains(b, k)) ${M}_set(r, k, true);`)} return r; }`,
+      `static __attribute__((unused)) ${M} *set_minus_${m}(${M} *a, ${M} *b) { ${M} *r = ${M}_new(); ${each('a', `if (!${M}_contains(b, k)) ${M}_set(r, k, true);`)} return r; }`,
     ].join('\n');
   }
 
@@ -1205,6 +1433,11 @@ static __attribute__((unused)) ${E} ${L}_max(${L} *l, int line) {
   return total;
 }`);
     }
+    fn(`static __attribute__((unused)) ${L} *${L}_unique(${L} *l) {
+  ${L} *r = ${L}_new(l->len);
+  for (int64_t i = 0; i < l->len; i++) if (!${L}_contains(r, l->items[i])) r->items[r->len++] = l->items[i];
+  return r;
+}`);
     return lines.join('\n');
   }
 
@@ -1355,6 +1588,28 @@ static void show_${m}(AnvSB *sb, ${M} *v) {
     // functions first: generating them registers every type they use
     const fnBodies = ir.instances.map((inst) => this.function(inst));
     const protos = ir.instances.map((inst) => this.signature(inst) + ';');
+    const envs = [];
+    for (const lam of ir.lambdas || []) {
+      const sig = this.lambdaSignature(lam);
+      protos.push(sig + ';');
+      if (lam.captures.length || lam.self) {
+        const fields = lam.captures.map((c) => `${this.ctype(c.t)} ${c.to};`);
+        if (lam.self) fields.push(`${this.ctype(lam.self)} me;`);
+        envs.push(`typedef struct { ${fields.join(' ')} } Env_${lam.cname};`);
+      }
+      fnBodies.push(this.lambdaFunction(lam, sig));
+    }
+    for (const ref of ir.fnRefs || []) {
+      const inst = ref.inst;
+      const params = inst.params.map((p) => `${this.ctype(p.type)} ${p.cname}`);
+      const sig = `static ${this.ctype(inst.ret)} ${ref.cname}(void *env_${params.map((p) => ', ' + p).join('')})`;
+      protos.push(sig + ';');
+      const call = `${inst.cname}(${inst.params.map((p) => p.cname).join(', ')})`;
+      fnBodies.push(`${sig} {\n  (void)env_;\n  ${prune(inst.ret).k === 'nothing' ? call + ';' : 'return ' + call + ';'}\n}`);
+    }
+    for (const ext of ir.externs || []) {
+      if (!ext.header) protos.push(`${ext.cret} ${ext.name}(${ext.params.map((p) => p.c).join(', ') || 'void'});`);
+    }
     // top-level variables that no function touches live in main(), where C can keep them in registers
     const shared = ir.globals.filter((g) => g.shared);
     const own = ir.globals.filter((g) => !g.shared);
@@ -1391,12 +1646,14 @@ static void show_${m}(AnvSB *sb, ${M} *v) {
     const out = [];
     out.push(`/* Generated by Anvil ${VERSION} from ${(ir.file || 'program.anvil').replace(/\*\//g, '* /')}. Do not edit. */`);
     out.push('#include "anvil.h"');
+    for (const h of (ir.cdeps && ir.cdeps.headers) || []) out.push(`#include "${h.replace(/["\\]/g, '')}"`);
     out.push('');
     out.push(`static const char *const anv_src[] = {\n${src}\n};`);
     out.push('');
     out.push(this.typeDecls());
     out.push('');
     if (this.argsorts.size) out.push([...this.argsorts].map(([m, t]) => this.argsortSupport(m, t)).join('\n\n'), '');
+    if (envs.length) out.push(envs.join('\n'), '');
     if (globals.length) out.push(globals.join('\n'), '');
     if (protos.length) out.push(protos.join('\n'), '');
     if (fnBodies.length) out.push(fnBodies.join('\n\n'), '');

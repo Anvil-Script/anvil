@@ -1216,3 +1216,64 @@ void anv_exit(int code) {
   fflush(stderr);
   _exit(code);
 }
+
+/* ---- C strings, parsing, processes, time (used by extern calls and the standard library) ---- */
+
+const char *anv_cstr(AnvText t) {
+  int64_t n = ANV_LEN(t);
+  char *p = anv_alloc_atomic((size_t)n + 1);
+  memcpy(p, t.p, (size_t)n);
+  p[n] = 0;
+  return p;
+}
+
+AnvText anv_text_from_cstr(const char *s) {
+  if (!s) return ANV_TEXT("", 0, true);
+  int64_t n = (int64_t)strlen(s);
+  char *p = anv_alloc_atomic((size_t)(n ? n : 1));
+  memcpy(p, s, (size_t)n);
+  return anv_text_make(p, n, all_ascii(p, n));
+}
+
+bool anv_parse_int(AnvText t, int64_t *out) { return parse_int(t, out); }
+bool anv_parse_float(AnvText t, double *out) { return parse_float(t, out); }
+
+AnvText anv_shell(AnvText cmd, int line) {
+  anv_out_flush();
+  FILE *f = popen(anv_cstr(cmd), "r");
+  if (!f) anv_crash(line, "cannot run the command: %s", strerror(errno));
+  AnvSB sb;
+  anv_sb_init(&sb, 256);
+  char buf[4096];
+  size_t n;
+  while ((n = fread(buf, 1, sizeof buf, f)) > 0) anv_sb_add(&sb, buf, (int64_t)n);
+  pclose(f);
+  AnvText out = anv_sb_done(&sb);
+  return anv_text_make(out.p, ANV_LEN(out), all_ascii(out.p, ANV_LEN(out)));
+}
+
+double anv_now(void) {
+  struct timespec ts;
+  clock_gettime(CLOCK_REALTIME, &ts);
+  return (double)ts.tv_sec + (double)ts.tv_nsec / 1e9;
+}
+
+AnvText anv_format_time(double t, AnvText fmt) {
+  time_t secs = (time_t)t;
+  struct tm tm;
+  localtime_r(&secs, &tm);
+  char buf[512];
+  size_t n = strftime(buf, sizeof buf, anv_cstr(fmt), &tm);
+  return anv_text_from_cstr(n ? buf : "");
+}
+
+L_s *anv_input_lines(void) {
+  L_s *out = anv_Ls_new(16);
+  for (;;) {
+    AnvText line = read_line();
+    if (anv_stdin_eof && ANV_LEN(line) == 0) break;
+    anv_Ls_add(out, line);
+    if (anv_stdin_eof) break;
+  }
+  return out;
+}

@@ -1,0 +1,14 @@
+-- sets
+
+var seen: {int} = {}
+for x in [3, 1, 3, 2, 1]
+    seen.add(x)
+print(seen, seen.len, 2 in seen, 5 in seen, seen.has(3))
+let evens = {2, 4, 6}
+print(seen.union(evens), seen.intersect(evens), seen.minus(evens), sort(seen.to_list()))
+seen.remove(3)
+print(seen, unique([3, 1, 3, 2, 1]), {"a", "b"} == {"b", "a"})
+var total = 0
+for x in evens
+    total += x
+print(total, evens |> map(x => x * 10))

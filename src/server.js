@@ -152,7 +152,7 @@ export async function startEditor({ file = null, open = true, port = 7878 } = {}
     const t0 = Date.now();
     let built;
     try {
-      built = buildC(result.c, {});
+      built = buildC(result.c, { cdeps: result.ir.cdeps });
     } catch (error) {
       return { ok: false, error: error.message };
     }

@@ -74,7 +74,7 @@ async function programTest(file) {
   if (!r.ok) return bad(name, 'did not compile:\n' + r.diagnostics.map((d) => '  ' + d.message).join('\n'));
   let built;
   try {
-    built = buildC(r.c);
+    built = buildC(r.c, { cdeps: r.ir.cdeps });
   } catch (error) {
     return bad(name, error.message);
   }
@@ -111,7 +111,7 @@ async function crashTest(file) {
   const src = readFileSync(file, 'utf8');
   const r = compile(src, { file: name });
   if (!r.ok) return bad(name, 'did not compile:\n' + r.diagnostics.map((d) => '  ' + d.message).join('\n'));
-  const built = buildC(r.c);
+  const built = buildC(r.c, { cdeps: r.ir.cdeps });
   const res = await runBinary(built.path, '');
   if (res.code !== 1) return bad(name, `expected exit 1, got ${res.code}\n${res.err}`);
   for (const want of expectations(src, 'expect')) {

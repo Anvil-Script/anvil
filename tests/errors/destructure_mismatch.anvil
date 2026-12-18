@@ -1,0 +1,4 @@
+-- expect: takes apart a tuple of 2, but the value is `int`
+fn f()
+    let (a, b) = 3
+    print(a, b)

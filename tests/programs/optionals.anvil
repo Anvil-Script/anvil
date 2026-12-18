@@ -1,0 +1,19 @@
+-- optional values of any type
+
+fn find_user(id: int) -> str? = if id == 1 then "ada" else none
+
+let who = find_user(2) ?? "nobody"
+let name: str? = find_user(1)
+print(who, name, find_user(1) == "ada", name is none, name != none)
+print("42".parse_int(), "4x".parse_int() ?? -1, "2.5".parse_float(), " 7 ".parse_int())
+var ages = {"ada": 36}
+print(ages.get("ada"), ages.get("bob"), ages.get("bob") ?? 0)
+var n: int? = none
+print(n, n ?? 5)
+n = 41
+print(n + 1, [n, none, 3])
+let words = ["pear", "fig"]
+print(words |> find(w => w.len == 3), words |> find(w => w.len > 9))
+match find_user(1)
+    none => print("missing")
+    u => print("found", u)

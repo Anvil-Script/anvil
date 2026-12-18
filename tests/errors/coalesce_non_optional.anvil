@@ -1,0 +1,2 @@
+-- expect: `??` needs an optional value on the left, found `int`
+let n = 3 ?? 4

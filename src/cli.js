@@ -148,7 +148,7 @@ function run(args) {
   const t0 = Date.now();
   const result = frontEnd(file, src);
   const t1 = Date.now();
-  const built = build(result.c, { fast: flags.fast, debug: flags.debug });
+  const built = build(result.c, { fast: flags.fast, debug: flags.debug, cdeps: result.ir.cdeps });
   const t2 = Date.now();
   const child = spawnSync(built.path, flags.rest.slice(1), { stdio: 'inherit' });
   const t3 = Date.now();
@@ -164,7 +164,7 @@ function buildCommand(args) {
   const flags = parseFlags(args);
   const { file, src } = readSource(flags.rest[0]);
   const result = frontEnd(file, src);
-  const built = build(result.c, { fast: flags.fast, debug: flags.debug, noCache: true });
+  const built = build(result.c, { fast: flags.fast, debug: flags.debug, noCache: true, cdeps: result.ir.cdeps });
   const out = flags.out || join(dirname(file), basename(file, extname(file)));
   copyFileSync(built.path, out);
   chmodSync(out, 0o755);
@@ -223,7 +223,7 @@ function testCommand(args) {
   const { file, src } = readSource(flags.rest[0]);
   const result = frontEnd(file, src, { test: true });
   if (!result.ir.tests.length) fail(`no tests found in ${file}\n\nA test looks like:\n\n    test "adding works"\n        assert 1 + 1 == 2`);
-  const built = build(result.c, {});
+  const built = build(result.c, { cdeps: result.ir.cdeps });
   const child = spawnSync(built.path, [], { stdio: 'inherit' });
   process.exit(child.status ?? 1);
 }
