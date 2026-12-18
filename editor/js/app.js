@@ -1050,12 +1050,31 @@ function layoutMenu() {
     { label: 'Outline', icon: on(layout.outline), keys: 'Ctrl+B', run: () => toggleLayout('outline') },
     { label: 'Agents', icon: on(layout.agents), keys: 'Ctrl+I', run: () => toggleLayout('agents') },
     { label: 'Output panel', icon: on(!$('panel').classList.contains('collapsed')), keys: 'Ctrl+J', run: () => togglePanel() },
+    { label: 'Full screen', icon: on(fullScreen()), keys: 'F11', run: toggleFullScreen },
     'sep',
     { label: 'Problems tab', icon: on(layout.problems), run: () => toggleLayout('problems') },
     { label: 'Run details (timing)', icon: on(layout.runInfo), run: () => toggleLayout('runInfo') },
     { label: 'Suggestions while typing', icon: on(layout.suggest), run: () => toggleLayout('suggest') },
   ]);
 }
+
+// the desktop app fullscreens its own window; in a browser the page asks the browser
+const nativeApp = () => window.webkit?.messageHandlers?.anvil;
+let nativeFull = false;
+function fullScreen() {
+  return nativeApp() ? nativeFull : !!document.fullscreenElement;
+}
+function toggleFullScreen() {
+  if (nativeApp()) {
+    nativeApp().postMessage('fullscreen');
+    nativeFull = !nativeFull;
+  } else if (document.fullscreenElement) document.exitFullscreen();
+  else document.documentElement.requestFullscreen().catch(() => toast('The browser did not allow full screen; press F11', 'error'));
+}
+// F11 in the app goes to the window directly; keep the menu's tick honest
+window.addEventListener('resize', () => {
+  if (nativeApp()) nativeFull = window.innerWidth >= screen.width && window.innerHeight >= screen.height;
+});
 
 function showPanel(which) {
   const panel = $('panel');

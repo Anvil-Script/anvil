@@ -120,6 +120,27 @@ static gboolean on_close_request(GtkWindow *window, gpointer data) {
   return TRUE;
 }
 
+static void toggle_fullscreen(App *app) {
+  if (gtk_window_is_fullscreen(app->window)) gtk_window_unfullscreen(app->window);
+  else gtk_window_fullscreen(app->window);
+}
+
+/* F11, caught before the page sees it */
+static gboolean on_key(GtkEventControllerKey *keys, guint keyval, guint code, GdkModifierType state, gpointer data) {
+  (void)keys; (void)code; (void)state;
+  if (keyval != GDK_KEY_F11) return FALSE;
+  toggle_fullscreen(data);
+  return TRUE;
+}
+
+/* the page's Layout menu asks for full screen through window.webkit.messageHandlers.anvil */
+static void on_page_message(WebKitUserContentManager *manager, JSCValue *value, gpointer data) {
+  (void)manager;
+  char *text = jsc_value_to_string(value);
+  if (g_strcmp0(text, "fullscreen") == 0) toggle_fullscreen(data);
+  g_free(text);
+}
+
 static void on_activate(GtkApplication *gtk_app, gpointer data) {
   App *app = data;
   if (app->window) {
@@ -137,6 +158,13 @@ static void on_activate(GtkApplication *gtk_app, gpointer data) {
   GdkRGBA bg = {0.086, 0.094, 0.110, 1.0};
   webkit_web_view_set_background_color(app->view, &bg);
   gtk_window_set_child(app->window, GTK_WIDGET(app->view));
+  GtkEventController *keys = gtk_event_controller_key_new();
+  gtk_event_controller_set_propagation_phase(keys, GTK_PHASE_CAPTURE);
+  g_signal_connect(keys, "key-pressed", G_CALLBACK(on_key), app);
+  gtk_widget_add_controller(GTK_WIDGET(app->window), keys);
+  WebKitUserContentManager *content = webkit_web_view_get_user_content_manager(app->view);
+  webkit_user_content_manager_register_script_message_handler(content, "anvil", NULL);
+  g_signal_connect(content, "script-message-received::anvil", G_CALLBACK(on_page_message), app);
   g_signal_connect(app->view, "close", G_CALLBACK(on_view_close), app);
   g_signal_connect(app->window, "close-request", G_CALLBACK(on_close_request), app);
   show_message(app, "Starting Anvil…");
