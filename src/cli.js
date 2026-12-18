@@ -1,6 +1,6 @@
 // The `anvil` command.
 
-import { readFileSync, writeFileSync, existsSync, copyFileSync, chmodSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, copyFileSync, chmodSync, mkdirSync, readdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { compile, formatDiagnostic, VERSION } from './compiler.js';
@@ -8,6 +8,7 @@ import { parse } from './parser.js';
 import { print } from './printer.js';
 import { buildC, compilerInfo, ROOT } from './build.js';
 import { loadProgram } from './modules.js';
+import { findProject, initProject, fetchDependencies, mergeCDeps, saveManifest, gitUrl, isDirectory, MANIFEST } from './project.js';
 
 const isTTY = process.stderr.isTTY && !process.env.NO_COLOR;
 const outTTY = process.stdout.isTTY && !process.env.NO_COLOR;
@@ -38,7 +39,8 @@ function help() {
   const cmd = (c, d) => `  ${paint('1', c.padEnd(22), outTTY)}${d}`;
   console.log(lines.join('\n'));
   console.log(`
-${head('Usage:')} anvil <command> [options] <file.anvil>
+${head('Usage:')} anvil <command> [options] [file.anvil]
+       Inside a project (anvil.toml), the file defaults to its entry.
 
 ${head('Commands:')}
 ${cmd('run <file>', 'Compile and run a program (`anvil <file>` also works)')}
@@ -48,6 +50,11 @@ ${cmd('test <file>', 'Run the `test` blocks in a file')}
 ${cmd('fmt <file>', 'Format a file in place')}
 ${cmd('edit [file]', 'Open the visual editor')}
 ${cmd('new <name>', 'Create <name>.anvil from a template')}
+${cmd('init [dir]', 'Create a project with anvil.toml')}
+${cmd('add <source>', 'Add a dependency (git URL, owner/repo or folder)')}
+${cmd('remove <name>', 'Remove a dependency')}
+${cmd('fetch', 'Download dependencies (pinned in anvil.lock)')}
+${cmd('update', 'Move dependencies to their newest commits')}
 ${cmd('c <file>', 'Print the generated C')}
 ${cmd('version', 'Show version information')}
 
@@ -69,14 +76,43 @@ function fail(message, code = 1) {
   process.exit(code);
 }
 
+/** the file to work on: the one named, or the entry of the project around us */
 function readSource(file) {
-  if (!file) fail('missing file argument\n\nUsage: anvil <command> <file.anvil>');
+  let project = null;
+  try {
+    project = findProject(file ? dirname(resolve(file)) : process.cwd());
+  } catch (error) {
+    fail(error.message);
+  }
+  if (!file) {
+    if (!project) fail(`missing file argument, and no ${MANIFEST} here\n\nUsage: anvil <command> <file.anvil>, or inside a project made with \`anvil init\``);
+    if (!existsSync(project.entry)) fail(`the project's entry file does not exist: ${project.entry}`);
+    return { file: project.entry, src: readFileSync(project.entry, 'utf8'), project };
+  }
   if (!existsSync(file)) {
     const withExt = file.endsWith('.anvil') ? null : file + '.anvil';
-    if (withExt && existsSync(withExt)) return { file: withExt, src: readFileSync(withExt, 'utf8') };
+    if (withExt && existsSync(withExt)) return { file: withExt, src: readFileSync(withExt, 'utf8'), project };
     fail(`no such file: ${file}`);
   }
-  return { file, src: readFileSync(file, 'utf8') };
+  return { file, src: readFileSync(file, 'utf8'), project };
+}
+
+/** read a program and everything it uses, fetching the project's packages first */
+function loadAll(file, src, project) {
+  let packages = null;
+  if (project) {
+    try {
+      packages = fetchDependencies(project, { log: (m) => console.error(`${paint('1;32', '    Fetching')} ${m.replace(/^Fetching /, '')}`) });
+    } catch (error) {
+      fail(error.message);
+    }
+  }
+  const loaded = loadProgram(file, src, { packages });
+  if (loaded.error) {
+    report([loaded.error], loaded.error.src ?? src, loaded.error.file || file);
+    process.exit(1);
+  }
+  return loaded;
 }
 
 function report(diagnostics, src, file, { warnings = true } = {}) {
@@ -95,13 +131,10 @@ function report(diagnostics, src, file, { warnings = true } = {}) {
 }
 
 /** parse, follow `use`, check and generate C; exits on mistakes */
-function frontEnd(file, src, opts = {}) {
-  const loaded = loadProgram(file, src);
-  if (loaded.error) {
-    report([loaded.error], loaded.error.src ?? src, loaded.error.file || file);
-    process.exit(1);
-  }
+function frontEnd(file, src, opts = {}, project = null) {
+  const loaded = loadAll(file, src, project);
   const result = compile(loaded.src, { file: basename(file), files: loaded.files, program: loaded.program, test: opts.test, emitC: opts.emitC });
+  if (result.ir) result.ir.cdeps = mergeCDeps(result.ir.cdeps, project);
   const diagnostics = loaded.mapDiagnostics ? loaded.mapDiagnostics(result.diagnostics) : result.diagnostics;
   if (!result.ok) {
     report(diagnostics, src, file);
@@ -144,9 +177,9 @@ function parseFlags(args, { forward = false } = {}) {
 
 function run(args) {
   const flags = parseFlags(args, { forward: true });
-  const { file, src } = readSource(flags.rest[0]);
+  const { file, src, project } = readSource(flags.rest[0]);
   const t0 = Date.now();
-  const result = frontEnd(file, src);
+  const result = frontEnd(file, src, {}, project);
   const t1 = Date.now();
   const built = build(result.c, { fast: flags.fast, debug: flags.debug, cdeps: result.ir.cdeps });
   const t2 = Date.now();
@@ -162,10 +195,17 @@ function run(args) {
 
 function buildCommand(args) {
   const flags = parseFlags(args);
-  const { file, src } = readSource(flags.rest[0]);
-  const result = frontEnd(file, src);
+  const { file, src, project } = readSource(flags.rest[0]);
+  const result = frontEnd(file, src, {}, project);
   const built = build(result.c, { fast: flags.fast, debug: flags.debug, noCache: true, cdeps: result.ir.cdeps });
-  const out = flags.out || join(dirname(file), basename(file, extname(file)));
+  let out = flags.out;
+  if (!out && project && resolve(file) === project.entry) {
+    // a project's program goes to target/debug/<name> or target/release/<name>
+    const dir = join(project.root, 'target', flags.fast ? 'release' : 'debug');
+    mkdirSync(dir, { recursive: true });
+    out = join(dir, project.name);
+  }
+  out = out || join(dirname(file), basename(file, extname(file)));
   copyFileSync(built.path, out);
   chmodSync(out, 0o755);
   console.error(`${paint('1;32', '    Finished')} ${flags.fast ? 'release' : 'debug'} build: ${out}`);
@@ -173,12 +213,8 @@ function buildCommand(args) {
 
 function checkCommand(args) {
   const flags = parseFlags(args);
-  const { file, src } = readSource(flags.rest[0]);
-  const loaded = loadProgram(file, src);
-  if (loaded.error) {
-    report([loaded.error], loaded.error.src ?? src, loaded.error.file || file);
-    process.exit(1);
-  }
+  const { file, src, project } = readSource(flags.rest[0]);
+  const loaded = loadAll(file, src, project);
   const result = compile(loaded.src, { file: basename(file), files: loaded.files, program: loaded.program, emitC: false });
   const diagnostics = loaded.mapDiagnostics ? loaded.mapDiagnostics(result.diagnostics) : result.diagnostics;
   const errors = report(diagnostics, src, file);
@@ -188,14 +224,38 @@ function checkCommand(args) {
 
 function cCommand(args) {
   const flags = parseFlags(args);
-  const { file, src } = readSource(flags.rest[0]);
-  const result = frontEnd(file, src, { warnings: false });
+  const { file, src, project } = readSource(flags.rest[0]);
+  const result = frontEnd(file, src, { warnings: false }, project);
   process.stdout.write(result.c);
 }
 
 function fmtCommand(args) {
   const flags = parseFlags(args);
+  if (!flags.rest[0]) {
+    // in a project: every .anvil file it owns
+    const project = findProject();
+    if (!project) fail(`missing file argument, and no ${MANIFEST} here`);
+    let bad = 0;
+    for (const f of anvilFiles(project.root)) bad += formatFile(f, readFileSync(f, 'utf8'), flags) ? 0 : 1;
+    process.exit(bad && flags.check ? 1 : 0);
+  }
   const { file, src } = readSource(flags.rest[0]);
+  if (!formatFile(file, src, flags) && flags.check) process.exit(1);
+}
+
+function anvilFiles(dir) {
+  const out = [];
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    if (e.name.startsWith('.') || e.name === 'target' || e.name === 'node_modules') continue;
+    const p = join(dir, e.name);
+    if (e.isDirectory()) out.push(...anvilFiles(p));
+    else if (e.name.endsWith('.anvil')) out.push(p);
+  }
+  return out;
+}
+
+/** returns whether the file is (now) formatted */
+function formatFile(file, src, flags) {
   let ast;
   try {
     ast = parse(src);
@@ -206,22 +266,20 @@ function fmtCommand(args) {
   const tidy = print(ast);
   if (flags.check) {
     if (tidy === src) console.error(`${paint('1;32', '    Finished')} ${file} is formatted`);
-    else {
-      console.error(`${file} is not formatted`);
-      process.exit(1);
-    }
-    return;
+    else console.error(`${file} is not formatted`);
+    return tidy === src;
   }
   if (tidy !== src) {
     writeFileSync(file, tidy);
     console.error(`${paint('1;32', '   Formatted')} ${file}`);
   } else console.error(`${paint('1;32', '    Finished')} ${file} is formatted`);
+  return true;
 }
 
 function testCommand(args) {
   const flags = parseFlags(args);
-  const { file, src } = readSource(flags.rest[0]);
-  const result = frontEnd(file, src, { test: true });
+  const { file, src, project } = readSource(flags.rest[0]);
+  const result = frontEnd(file, src, { test: true }, project);
   if (!result.ir.tests.length) fail(`no tests found in ${file}\n\nA test looks like:\n\n    test "adding works"\n        assert 1 + 1 == 2`);
   const built = build(result.c, { cdeps: result.ir.cdeps });
   const child = spawnSync(built.path, [], { stdio: 'inherit' });
@@ -246,6 +304,68 @@ function newCommand(args) {
   if (existsSync(file)) fail(`${file} already exists`);
   writeFileSync(file, TEMPLATE.replaceAll('%FILE%', basename(name)));
   console.error(`${paint('1;32', '     Created')} ${file} (run it with \`anvil run ${file}\`)`);
+}
+
+function initCommand(args) {
+  const target = args[0] || '.';
+  const dir = resolve(target);
+  const name = basename(dir).replace(/[^A-Za-z0-9_-]/g, '-');
+  try {
+    initProject(dir, /^[A-Za-z]/.test(name) ? name : 'app-' + name);
+  } catch (error) {
+    fail(error.message);
+  }
+  console.error(`${paint('1;32', '     Created')} project \`${name}\` in ${dir}`);
+  console.error(`             run it with: ${target === '.' ? '' : `cd ${target} && `}anvil run`);
+}
+
+function needProject() {
+  const project = findProject();
+  if (!project) fail(`no ${MANIFEST} here; create a project with \`anvil init\``);
+  return project;
+}
+
+function addCommand(args) {
+  const project = needProject();
+  const opts = { tag: null, branch: null, rev: null, name: null };
+  const rest = [];
+  for (let i = 0; i < args.length; i++) {
+    if (['--tag', '--branch', '--rev', '--name'].includes(args[i])) opts[args[i].slice(2)] = args[++i];
+    else rest.push(args[i]);
+  }
+  const spec = rest[0];
+  if (!spec) fail('usage: anvil add <git-url | owner/repo | ./local/folder> [--name n] [--tag t | --branch b | --rev commit]');
+  const local = spec.startsWith('.') || spec.startsWith('/') || isDirectory(resolve(spec));
+  const name = opts.name || basename(spec.replace(/\.git$/, '').replace(/\/$/, '')).replace(/^anvil-/, '');
+  const dep = local ? { path: spec } : { git: gitUrl(spec) };
+  for (const k of ['tag', 'branch', 'rev']) if (opts[k]) dep[k] = opts[k];
+  project.manifest.dependencies = { ...(project.manifest.dependencies || {}), [name]: dep };
+  saveManifest(project);
+  try {
+    fetchDependencies(project, { log: (m) => console.error(`${paint('1;32', '    Fetching')} ${m.replace(/^Fetching /, '')}`) });
+  } catch (error) {
+    fail(error.message);
+  }
+  console.error(`${paint('1;32', '       Added')} ${name}; use it with \`use "${name}"\``);
+}
+
+function removeCommand(args) {
+  const project = needProject();
+  const name = args[0];
+  if (!name || !project.manifest.dependencies || !(name in project.manifest.dependencies)) fail(`no dependency named \`${name ?? ''}\``);
+  delete project.manifest.dependencies[name];
+  saveManifest(project);
+  console.error(`${paint('1;32', '     Removed')} ${name}`);
+}
+
+function fetchCommand(update) {
+  const project = needProject();
+  try {
+    const packages = fetchDependencies(project, { update, log: (m) => console.error(`${paint('1;32', '    Fetching')} ${m.replace(/^Fetching /, '')}`) });
+    console.error(`${paint('1;32', '    Finished')} ${packages.size} package${packages.size === 1 ? '' : 's'} ready`);
+  } catch (error) {
+    fail(error.message);
+  }
 }
 
 function version() {
@@ -278,6 +398,12 @@ export async function main(argv) {
     case 'fmt': return fmtCommand(args);
     case 'test': return testCommand(args);
     case 'new': return newCommand(args);
+    case 'init': return initCommand(args);
+    case 'add': return addCommand(args);
+    case 'remove': return removeCommand(args);
+    case 'fetch':
+    case 'install': return fetchCommand(false);
+    case 'update': return fetchCommand(true);
     case 'edit':
     case 'editor':
       return editCommand(args);

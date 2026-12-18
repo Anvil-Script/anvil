@@ -8,7 +8,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { dirname, resolve, basename, relative } from 'node:path';
 import { parse, AnvilError } from './parser.js';
 
-const ALLOWED = new Set(['Fn', 'Type', 'Enum', 'Let', 'Comment', 'Use', 'Test']);
+const ALLOWED = new Set(['Fn', 'Type', 'Enum', 'Let', 'Comment', 'Use', 'Test', 'Extern']);
 
 function shift(node, base, seen = new Set()) {
   if (!node || typeof node !== 'object' || seen.has(node)) return;
@@ -26,7 +26,8 @@ function shift(node, base, seen = new Set()) {
   }
 }
 
-export function loadProgram(file, src) {
+/** packages: name -> library file, for `use "name"` (from the project's dependencies) */
+export function loadProgram(file, src, { packages = null } = {}) {
   let program;
   try {
     program = parse(src);
@@ -46,7 +47,7 @@ export function loadProgram(file, src) {
       if (stmt.type !== 'Use') continue;
       const path = resolve(dirname(fromFile), stmt.path);
       const candidates = [path, path.endsWith('.anvil') ? null : path + '.anvil'].filter(Boolean);
-      const found = candidates.find((p) => existsSync(p));
+      const found = (packages && packages.get(stmt.path)) || candidates.find((p) => existsSync(p));
       if (!found) continue; // the checker says it wasn't found
       stmt.resolved = true;
       if (seen.has(found)) continue;
@@ -68,7 +69,7 @@ export function loadProgram(file, src) {
       for (const s of used.body) {
         if (!ALLOWED.has(s.type)) {
           const err = new AnvilError('a file loaded with `use` can only contain declarations', { start: s.start - base, end: s.end - base },
-            'keep `fn`, `type`, `enum`, `let`, `var` and `test` here; move statements that run into the main file');
+            'keep `fn`, `type`, `enum`, `extern`, `let`, `var` and `test` here; move statements that run into the main file');
           throw Object.assign(err, { file: info.name, fileSrc: text });
         }
       }
