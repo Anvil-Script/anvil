@@ -927,11 +927,14 @@ function handleEvent(ev, runInfo) {
 async function stop() {
   const r = state.run;
   if (!r) return;
-  try {
-    await api(`/api/run/${r.id}/stop`, {});
-  } catch {
-    r.controller.abort();
-  }
+  // the UI stops at once; closing the event stream also makes the server kill the program
+  state.run = null;
+  setRunning(false);
+  r.controller.abort();
+  consoleView.end();
+  consoleView.note('Stopped');
+  setRunStatus('Stopped');
+  api(`/api/run/${r.id}/stop`, {}).catch(() => {});
 }
 
 // ---- layout chrome ----

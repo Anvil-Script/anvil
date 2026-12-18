@@ -93,7 +93,7 @@ export class GraphView {
 
   nodeEl(n) {
     if (n.kind === 'note') {
-      const el = h('div.gnode.note', { dataset: { id: n.id } }, n.text);
+      const el = h('div.gnode.note', { dataset: { id: n.id }, title: n.text.length > 60 ? n.text : null }, n.text);
       return el;
     }
     const cls = ['gnode', n.kind, n.compact ? 'compact' : '', n.errors.length ? 'has-error' : ''].filter(Boolean).join('.');

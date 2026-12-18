@@ -4,6 +4,7 @@
 import { h } from './dom.js';
 import { icon } from './icons.js';
 
+const MAX_KEPT = 300_000;
 const COLORS = ['#3b3f47', '#f0646d', '#6cc48a', '#e2b468', '#6e9bff', '#c58be6', '#56b8c4', '#d6d9de'];
 const BRIGHT = ['#6b717c', '#ff8b93', '#8fe0a9', '#f5cf86', '#97b5ff', '#dcaef2', '#86d6df', '#ffffff'];
 
@@ -30,6 +31,9 @@ export class OutputConsole {
     this.textEl = null;
     this.input = null;
     this.carry = '';
+    this.queue = [];
+    this.frame = null;
+    this.size = 0; // characters of output kept on screen
     this.empty();
   }
 
@@ -66,6 +70,8 @@ export class OutputConsole {
     this.root.append(this.textEl);
     this.style = {};
     this.carry = '';
+    this.size = 0;
+    this.trimmedNote = null;
     this.scroll(true);
   }
 
@@ -76,13 +82,58 @@ export class OutputConsole {
   }
 
   note(text, cls = '') {
+    this.flush();
     this.root.append(h('div.out-foot' + (cls ? '.' + cls : ''), text));
     this.scroll(true);
   }
 
+  /**
+   * Output arrives far faster than a page can lay it out (a loop that only
+   * prints), so it is queued and drawn at most once per frame, and only the
+   * newest MAX_KEPT characters stay on screen.
+   */
   write(data, isErr = false) {
-    if (!this.textEl) this.begin('program');
+    const last = this.queue[this.queue.length - 1];
+    if (last && last[1] === isErr) last[0] += data;
+    else this.queue.push([data, isErr]);
+    if (!this.frame) this.frame = requestAnimationFrame(() => this.flush());
+  }
+
+  flush() {
+    if (this.frame) cancelAnimationFrame(this.frame);
+    this.frame = null;
+    if (!this.queue.length) return;
     const stick = this.atBottom();
+    const queue = this.queue;
+    this.queue = [];
+    for (const [data, isErr] of queue) this.draw(data, isErr);
+    this.trim();
+    this.scroll(stick);
+  }
+
+  trim() {
+    if (this.size <= MAX_KEPT) return;
+    let excess = this.size - MAX_KEPT * 0.8;
+    while (excess > 0 && this.textEl.firstChild) {
+      const node = this.textEl.firstChild;
+      const len = node.textContent.length;
+      if (node.nodeType === 3 && len > excess) {
+        node.deleteData(0, excess);
+        this.size -= excess;
+        break;
+      }
+      node.remove();
+      this.size -= len;
+      excess -= len;
+    }
+    if (!this.trimmedNote) {
+      this.trimmedNote = h('div.out-foot', 'Earlier output is hidden: only the newest part of long output is kept.');
+      this.textEl.before(this.trimmedNote);
+    }
+  }
+
+  draw(data, isErr) {
+    if (!this.textEl) this.begin('program');
     data = this.carry + data;
     this.carry = '';
     // keep an incomplete escape sequence for the next chunk
@@ -101,11 +152,11 @@ export class OutputConsole {
       else if (m[3] === 'J' && (m[1] === '2' || m[1] === '3')) this.clearScreen();
     }
     this.text(data.slice(last), isErr);
-    this.scroll(stick);
   }
 
   clearScreen() {
     if (this.textEl) this.textEl.replaceChildren();
+    this.size = 0;
   }
 
   sgr(params) {
@@ -137,6 +188,7 @@ export class OutputConsole {
 
   text(t, isErr) {
     if (!t) return;
+    this.size += t.length;
     const s = this.style;
     const styled = s.fg || s.bg || s.bold || s.dim || s.italic || s.underline;
     if (isErr) {
@@ -176,6 +228,7 @@ export class OutputConsole {
   }
 
   ask() {
+    this.flush();
     if (!this.textEl) this.begin('program');
     if (this.input) return this.input.focus();
     const input = h('input.inline-input', { 'aria-label': 'Program input', spellcheck: false, autocomplete: 'off' });
@@ -197,6 +250,7 @@ export class OutputConsole {
 
   /** the program ended: the input box (if any) goes away */
   end() {
+    this.flush();
     if (this.input) {
       this.input.remove();
       this.input = null;

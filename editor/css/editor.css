@@ -225,6 +225,10 @@ body.resizing-row { cursor: row-resize; user-select: none; }
 .editors[data-view='graph'] { grid-template-columns: minmax(0, 1fr) 0 0; }
 .editors[data-view='code'] { grid-template-columns: 0 0 minmax(0, 1fr); }
 .editors[data-view='split'] { grid-template-columns: minmax(240px, var(--split)) 4px minmax(240px, 1fr); }
+/* fixed columns, so hiding one pane never shifts another into a 0px column */
+#graph-pane { grid-column: 1; grid-row: 1; }
+#split-editors { grid-column: 2; grid-row: 1; }
+#code-pane { grid-column: 3; grid-row: 1; }
 .editors[data-view='graph'] #code-pane, .editors[data-view='graph'] #split-editors { display: none; }
 .editors[data-view='code'] #graph-pane, .editors[data-view='code'] #split-editors { display: none; }
 
@@ -352,6 +356,7 @@ text.wire-label { font: 500 10.5px var(--font-ui); fill: var(--fg-2); }
 .gnode.note {
   background: transparent; border: 1px dashed #3a3f48; box-shadow: none;
   padding: 5px 10px; color: var(--sx-comment); font: italic 12px/1.45 var(--font-code); white-space: pre;
+  max-width: 460px; overflow: hidden; text-overflow: ellipsis;
 }
 .gnode.note.selected { border-color: var(--accent); border-style: solid; }
 .gnode.entry .gnode-head { background: #2c3038; }
