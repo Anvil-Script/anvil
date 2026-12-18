@@ -1,5 +1,5 @@
 /*
- * anvil-app: the Anvil editor in a native window (GTK 4 + WebKitGTK).
+ * anvil-app: Anvil IDE in a native window (GTK 4 + WebKitGTK).
  * It starts `anvil edit` on a free local port, shows the editor, and stops
  * the server when the window closes. Build with desktop/build.sh.
  */
@@ -50,7 +50,7 @@ static void on_line(GObject *source, GAsyncResult *res, gpointer data) {
   GError *error = NULL;
   char *line = g_data_input_stream_read_line_finish(G_DATA_INPUT_STREAM(source), res, &len, &error);
   if (!line) {
-    if (!app->loaded && !app->closing) show_message(app, "The Anvil server stopped before the editor could open. Run <code>anvil edit</code> in a terminal to see why.");
+    if (!app->loaded && !app->closing) show_message(app, "The Anvil server stopped before Anvil IDE could open. Run <code>anvil edit</code> in a terminal to see why.");
     g_clear_error(&error);
     return;
   }
@@ -148,7 +148,7 @@ static void on_activate(GtkApplication *gtk_app, gpointer data) {
     return;
   }
   app->window = GTK_WINDOW(gtk_application_window_new(gtk_app));
-  gtk_window_set_title(app->window, "Anvil");
+  gtk_window_set_title(app->window, "Anvil IDE");
   gtk_window_set_default_size(app->window, 1360, 860);
   gtk_window_set_icon_name(app->window, "anvil");
   app->view = WEBKIT_WEB_VIEW(webkit_web_view_new());
@@ -167,7 +167,7 @@ static void on_activate(GtkApplication *gtk_app, gpointer data) {
   g_signal_connect(content, "script-message-received::anvil", G_CALLBACK(on_page_message), app);
   g_signal_connect(app->view, "close", G_CALLBACK(on_view_close), app);
   g_signal_connect(app->window, "close-request", G_CALLBACK(on_close_request), app);
-  show_message(app, "Starting Anvil…");
+  show_message(app, "Starting Anvil IDE…");
   start_server(app);
   gtk_window_present(app->window);
 }

@@ -178,7 +178,7 @@ function activate(context) {
     vscode.commands.registerCommand('anvil.openEditor', () => {
       const editor = vscode.window.activeTextEditor;
       const file = editor && editor.document.languageId === 'anvil' ? ` "${editor.document.uri.fsPath}"` : '';
-      const terminal = vscode.window.createTerminal('Anvil editor');
+      const terminal = vscode.window.createTerminal('Anvil IDE');
       terminal.sendText(`${anvilCommand()} edit${file}`);
     }),
     vscode.commands.registerCommand('anvil.restartServer', () => start(context)),

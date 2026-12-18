@@ -40,7 +40,7 @@ node -e '
   const fs = require("fs");
   const p = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
   delete p.dependencies;
-  p.description = "Anvil: a readable, statically typed language that compiles to native code through C. The language and tools, without the graph editor.";
+  p.description = "Anvil: a readable, statically typed language that compiles to native code through C. The language and tools, without Anvil IDE.";
   fs.writeFileSync(process.argv[2], JSON.stringify(p, null, 2) + "\n");
 ' "$root/package.json" "$stage/package.json"
 
@@ -50,7 +50,7 @@ cat > "$stage/README.md" <<EOF
 Anvil is a statically typed programming language that reads like Python and
 compiles to native code through C. This download has the language and its
 tools: the compiler, the \`anvil\` command, the runtime, the language server
-and editor support. The graph editor is part of the full Anvil repository.
+and editor support. Anvil IDE is part of the full Anvil repository.
 
 ## Install
 

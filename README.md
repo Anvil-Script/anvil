@@ -50,7 +50,7 @@ npm install
 `npm install` is needed only for the editor's agents.
 `scripts/package-language.sh` builds a separate download of the language
 alone, which needs nothing but Node.js and a C compiler. It leaves out the
-graph editor, the desktop app and the agents.
+IDE (Anvil IDE), its desktop app and its agents.
 
 ## Use
 
@@ -69,9 +69,9 @@ graph editor, the desktop app and the agents.
 Programs can call C libraries directly: see the C libraries section of the
 guide.
 
-## The editor
+## Anvil IDE
 
-`anvil edit` opens the Anvil editor. `desktop/build.sh` builds it as a
+`anvil edit` opens Anvil IDE, the editor for the language. `desktop/build.sh` builds it as a
 native desktop app (GTK 4 and WebKitGTK).
 
 - The program is shown as a node graph and as code, side by side, and an

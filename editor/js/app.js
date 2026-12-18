@@ -322,7 +322,7 @@ function updateTitle() {
   $('doc-name').textContent = state.name;
   $('doc-dirty').hidden = !dirty;
   $('code-file').textContent = state.name;
-  document.title = `${dirty ? '● ' : ''}${state.name} — Anvil`;
+  document.title = `${dirty ? '● ' : ''}${state.name} — Anvil IDE`;
 }
 
 // ---- navigation between views ----

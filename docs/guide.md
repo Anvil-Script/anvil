@@ -385,7 +385,7 @@ These types cross into C:
 
 ## The editor
 
-`anvil edit file.anvil` (or the Anvil app) opens the editor:
+`anvil edit file.anvil` (or the Anvil IDE app) opens Anvil IDE:
 
 - the program as a graph of nodes and as code, side by side; either can
   be hidden

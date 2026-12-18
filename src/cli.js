@@ -379,7 +379,7 @@ function version() {
 
 async function editCommand(args) {
   if (!existsSync(join(ROOT, 'editor', 'index.html'))) {
-    console.error('The Anvil editor is not part of this download. Get the full Anvil repository for `anvil edit`;');
+    console.error('Anvil IDE is not part of this download. Get the full Anvil repository for `anvil edit`;');
     console.error('every other command works without it. See docs/editors.md for VS Code, Neovim and others.');
     process.exit(1);
   }

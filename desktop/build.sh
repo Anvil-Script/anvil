@@ -11,8 +11,8 @@ cp "$root/editor/assets/anvil-512.png" "$icons/512x512/apps/anvil.png"
 cat > "$HOME/.local/share/applications/anvil.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
-Name=Anvil
-Comment=Anvil editor
+Name=Anvil IDE
+Comment=Editor for the Anvil programming language
 Exec=$root/bin/anvil-app %f
 Icon=anvil
 Terminal=false

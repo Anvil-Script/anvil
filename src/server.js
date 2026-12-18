@@ -380,7 +380,7 @@ export async function startEditor({ file = null, open = true, port = 7878 } = {}
   listenPort = server.address().port;
   const url = `http://127.0.0.1:${listenPort}/`;
   const bold = (s) => (process.stdout.isTTY ? `\x1b[1m${s}\x1b[0m` : s);
-  console.log(`${bold('Anvil editor')} is running at ${url}`);
+  console.log(`${bold('Anvil IDE')} is running at ${url}`);
   console.log(current ? `Editing ${current}` : 'No file open; use Open or pick an example.');
   console.log('Press Ctrl+C to stop.');
   if (open) {
