@@ -20,7 +20,7 @@ jobs:
           [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "tag $GITHUB_REF_NAME does not match package.json ($v)"; exit 1; }
           grep -q "export const VERSION = '$v'" src/codegen.js || { echo "src/codegen.js VERSION is not $v"; exit 1; }
       - name: Test
-        run: sudo apt-get install -y libgc-dev >/dev/null && node tests/run.js
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libgc-dev >/dev/null && node tests/run.js
       - name: Package
         run: |
           npm ci --omit=dev --ignore-scripts

@@ -4,394 +4,353 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Anvil: a readable language that compiles to native code</title>
-<meta name="description" content="Anvil is a statically typed programming language that reads like Python and compiles to native code through C. With Anvil IDE, a graph and code editor.">
+<meta name="description" content="Anvil is a statically typed programming language that reads like Python and compiles to native code through C. Anvil IDE edits programs as code and as a node graph.">
+<meta name="theme-color" content="#ffffff">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Anvil">
+<meta property="og:description" content="A statically typed language that reads like Python and compiles to native code through C.">
+<meta property="og:url" content="https://anvil-script.github.io/anvil/">
+<meta property="og:image" content="https://anvil-script.github.io/anvil/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
-<style>
-@font-face { font-family: 'Inter'; src: url('assets/inter-latin-wght-normal.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
-@font-face { font-family: 'JetBrains Mono'; src: url('assets/jetbrains-mono-latin-wght-normal.woff2') format('woff2'); font-weight: 100 800; font-display: swap; }
-:root {
-  --black: #000; --white: #fff;
-  --ink: #000; --muted: #5c5c5c; --faint: #8a8a8a; --line: #e6e6e6; --tint: #f5f5f5;
-  --sans: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
-  --w: 1120px;
-}
-* { box-sizing: border-box; }
-html { scroll-behavior: smooth; }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { margin: 0; background: var(--white); color: var(--ink); font: 16px/1.6 var(--sans); -webkit-font-smoothing: antialiased; }
-a { color: inherit; }
-code, pre { font-family: var(--mono); font-variant-ligatures: none; }
-.wrap { max-width: var(--w); margin: 0 auto; padding: 0 28px; }
-
-/* header */
-header { position: sticky; top: 0; z-index: 10; background: rgba(255,255,255,.88); backdrop-filter: saturate(1.2) blur(10px); border-bottom: 1px solid var(--line); }
-header .wrap { display: flex; align-items: center; height: 60px; gap: 32px; }
-.brand { display: flex; align-items: center; gap: 10px; font-weight: 650; letter-spacing: -.01em; text-decoration: none; }
-.brand svg { width: 30px; height: 18px; }
-nav { display: flex; gap: 26px; margin-left: auto; font-size: 14px; }
-nav a { text-decoration: none; color: var(--muted); }
-nav a:hover { color: var(--ink); }
-.gh { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px; border: 1px solid var(--ink); border-radius: 999px; font-size: 14px; font-weight: 550; text-decoration: none; }
-.gh:hover { background: var(--ink); color: var(--white); }
-
-/* hero */
-.hero { padding: 120px 0 96px; border-bottom: 1px solid var(--line); }
-.eyebrow { font: 500 12px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
-h1 { font-size: clamp(44px, 7vw, 84px); line-height: 1.02; letter-spacing: -.045em; font-weight: 700; margin: 22px 0 24px; max-width: 13ch; }
-.lead { font-size: 20px; line-height: 1.55; color: var(--muted); max-width: 40ch; margin: 0; }
-.actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 40px; }
-.btn { display: inline-flex; align-items: center; height: 46px; padding: 0 22px; border-radius: 999px; font-weight: 550; text-decoration: none; border: 1px solid var(--ink); }
-.btn.primary { background: var(--ink); color: var(--white); }
-.btn.primary:hover { background: #222; }
-.btn:not(.primary):hover { background: var(--tint); }
-.install { margin-top: 56px; display: inline-flex; align-items: center; gap: 14px; padding: 12px 14px 12px 18px; border: 1px solid var(--line); border-radius: 12px; font: 14px var(--mono); }
-.install .prompt { color: var(--faint); user-select: none; }
-.install button { border: 0; background: var(--tint); border-radius: 8px; height: 30px; padding: 0 12px; font: 500 12px var(--sans); cursor: pointer; }
-.install button:hover { background: var(--line); }
-
-/* sections */
-section { padding: 112px 0; border-bottom: 1px solid var(--line); }
-h2 { font-size: clamp(32px, 4.4vw, 48px); line-height: 1.08; letter-spacing: -.035em; font-weight: 700; margin: 16px 0 18px; max-width: 18ch; }
-.intro { font-size: 18px; color: var(--muted); max-width: 56ch; margin: 0 0 56px; }
-.split { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); gap: 56px; align-items: start; }
-
-/* code */
-.code { background: var(--black); color: var(--white); border-radius: 14px; overflow: hidden; }
-.code .bar { display: flex; align-items: center; justify-content: space-between; height: 40px; padding: 0 18px; border-bottom: 1px solid #222; font: 12px var(--mono); color: #9a9a9a; }
-.code pre { margin: 0; padding: 22px 24px 26px; font-size: 13.5px; line-height: 1.7; overflow-x: auto; }
-.k { font-weight: 700; }
-.c { color: #8c8c8c; font-style: italic; }
-.s { color: #cfcfcf; }
-.t { text-decoration: underline; text-decoration-color: #555; text-underline-offset: 3px; }
-.out { border-top: 1px solid #222; padding: 16px 24px 20px; font: 13px/1.6 var(--mono); color: #bdbdbd; }
-.out b { color: var(--white); font-weight: 500; }
-
-.features { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--ink); }
-.feature { padding: 22px 22px 24px 0; border-bottom: 1px solid var(--line); }
-.feature:nth-child(odd) { padding-right: 28px; }
-.feature:nth-child(even) { padding-left: 28px; border-left: 1px solid var(--line); }
-.feature h3 { font-size: 16px; margin: 0 0 6px; letter-spacing: -.01em; }
-.feature p { margin: 0; color: var(--muted); font-size: 14.5px; line-height: 1.55; }
-
-.errors { margin-top: 72px; display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 56px; align-items: center; }
-.errors h3 { font-size: 26px; letter-spacing: -.025em; margin: 0 0 12px; }
-.errors p { color: var(--muted); margin: 0; }
-
-/* ide */
-.dark { background: var(--black); color: var(--white); border-bottom: 0; }
-.dark .eyebrow, .dark .intro { color: #a3a3a3; }
-.shot { border: 1px solid #2a2a2a; border-radius: 14px; overflow: hidden; box-shadow: 0 40px 120px rgba(255,255,255,.06); }
-.shot img { display: block; width: 100%; height: auto; }
-.ide-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; margin-top: 56px; border-top: 1px solid #333; }
-.ide-grid div { padding: 22px 24px 0 0; }
-.ide-grid h3 { font-size: 15px; margin: 0 0 6px; }
-.ide-grid p { margin: 0; font-size: 14px; color: #a3a3a3; line-height: 1.55; }
-
-/* benchmarks */
-.stats { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--ink); border-bottom: 1px solid var(--line); margin-bottom: 72px; }
-.stat { padding: 28px 24px 30px 0; }
-.stat + .stat { padding-left: 24px; border-left: 1px solid var(--line); }
-.stat .n { font-size: 44px; font-weight: 700; letter-spacing: -.04em; line-height: 1; font-variant-numeric: tabular-nums; }
-.stat .l { margin-top: 10px; color: var(--muted); font-size: 14px; }
-.group-title { font: 500 12px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; }
-.charts { display: grid; grid-template-columns: 1fr 1fr; gap: 0 56px; margin-bottom: 64px; }
-.chart { padding: 28px 0 30px; border-top: 1px solid var(--line); }
-.chart h3 { margin: 0; font-size: 17px; letter-spacing: -.015em; }
-.chart .desc { margin: 4px 0 18px; color: var(--muted); font-size: 14px; }
-.row { display: grid; grid-template-columns: 96px 1fr 72px; align-items: center; gap: 12px; height: 26px; font-size: 13px; }
-.row .name { color: var(--muted); white-space: nowrap; }
-.row.anvil .name { color: var(--ink); font-weight: 600; }
-.track { position: relative; height: 26px; }
-.fill { position: absolute; left: 0; top: 7px; height: 12px; border-radius: 0 4px 4px 0; background: #c4c4c4; min-width: 2px; transition: background .12s; }
-.row.anvil .fill { background: var(--ink); }
-.row:hover .fill { background: #8a8a8a; }
-.row.anvil:hover .fill { background: #333; }
-.row .ms { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--mono); font-size: 12.5px; }
-.row.python .track { border-bottom: 1px dashed var(--line); height: 13px; align-self: start; }
-.row.python .ms { color: var(--muted); }
-.tip { position: fixed; z-index: 20; pointer-events: none; background: var(--black); color: var(--white); font: 12.5px/1.45 var(--sans); padding: 8px 10px; border-radius: 8px; white-space: nowrap; opacity: 0; transition: opacity .08s; }
-.tip b { font-weight: 600; }
-details { border-top: 1px solid var(--ink); }
-summary { cursor: pointer; padding: 18px 0; font-weight: 600; list-style: none; display: flex; justify-content: space-between; }
-summary::-webkit-details-marker { display: none; }
-summary::after { content: '+'; font-weight: 400; font-size: 20px; line-height: 1; }
-details[open] summary::after { content: '−'; }
-.table-wrap { overflow-x: auto; }
-table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
-th, td { text-align: right; padding: 10px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-th:first-child, td:first-child { text-align: left; padding-left: 0; }
-th { font-weight: 600; font-size: 12.5px; color: var(--muted); }
-.method { margin-top: 28px; color: var(--muted); font-size: 14px; max-width: 76ch; }
-.method p { margin: 0 0 10px; }
-
-/* start */
-.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
-.step { border-top: 1px solid var(--ink); padding-top: 20px; }
-.step .num { font: 500 12px var(--mono); color: var(--muted); }
-.step h3 { margin: 10px 0 12px; font-size: 18px; letter-spacing: -.015em; }
-.step pre { margin: 0; background: var(--tint); border-radius: 10px; padding: 14px 16px; font-size: 13px; line-height: 1.65; overflow-x: auto; }
-
-footer { padding: 48px 0 64px; font-size: 14px; color: var(--muted); }
-footer .wrap { display: flex; flex-wrap: wrap; gap: 16px 40px; justify-content: space-between; }
-footer a { color: var(--ink); }
-
-@media (max-width: 900px) {
-  nav { display: none; }
-  .split, .errors, .charts { grid-template-columns: minmax(0, 1fr); }
-  .ide-grid, .steps, .stats { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .hero { padding: 80px 0 72px; }
-  section { padding: 80px 0; }
-}
-@media (max-width: 560px) {
-  .features, .ide-grid, .steps, .stats { grid-template-columns: minmax(0, 1fr); }
-  .install { display: flex; max-width: 100%; }
-  .install code { overflow-wrap: anywhere; min-width: 0; }
-  .feature:nth-child(even) { padding-left: 0; border-left: 0; }
-  .stat + .stat { padding-left: 0; border-left: 0; border-top: 1px solid var(--line); }
-  .row { grid-template-columns: 78px 1fr 64px; }
-}
-</style>
+<link rel="preload" href="assets/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/jetbrains-mono-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/site.css">
+<script>
+  document.documentElement.classList.add('js');
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('still');
+</script>
 </head>
 <body>
-<header>
-  <div class="wrap">
-    <a class="brand" href="#top" aria-label="Anvil">
+<div class="progress" aria-hidden="true"></div>
+
+<header class="site-header">
+  <div class="wrap header-row">
+    <a class="brand" href="#top" aria-label="Anvil, back to the top">
       <svg viewBox="135 568 1411 858" aria-hidden="true"><path fill-rule="evenodd" d="M422 569H1310V962H422Z M477 626L572 663V683L477 720V702L546 673L477 646Z M591 725H695V744H591Z"/><path d="M135 646H373V884Z"/><path d="M1358 656L1546 765L1358 873Z"/><path d="M652 1010H1106V1060C1106 1080 1102 1174 1189 1245H569C656 1174 652 1080 652 1060Z"/><path d="M325 1295H1422V1426H325Z"/></svg>
-      Anvil
+      <span>Anvil</span>
     </a>
-    <nav aria-label="Sections">
+    <nav class="nav" aria-label="Sections">
       <a href="#language">Language</a>
       <a href="#ide">Anvil IDE</a>
       <a href="#benchmarks">Benchmarks</a>
-      <a href="#start">Get started</a>
+      <a href="#download">Download</a>
+      <a href="https://github.com/Anvil-Script/anvil/blob/main/docs/guide.md">Guide</a>
     </nav>
-    <a class="gh" href="https://github.com/Anvil-Script/anvil">GitHub</a>
+    <div class="header-actions">
+      <a class="icon-link" href="https://github.com/Anvil-Script/anvil" aria-label="Anvil on GitHub">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+      </a>
+      <a class="btn primary small" href="#download">Download</a>
+    </div>
   </div>
 </header>
 
 <main id="top">
-  <div class="hero">
-    <div class="wrap">
-      <div class="eyebrow">Anvil 0.3 · Open source</div>
-      <h1>Reads like Python. Runs like C.</h1>
-      <p class="lead">Anvil is a statically typed language that compiles to native code. Types are inferred and checked before your program runs.</p>
-      <div class="actions">
-        <a class="btn primary" href="#start">Get started</a>
-        <a class="btn" href="https://github.com/Anvil-Script/anvil/blob/main/docs/guide.md">Read the guide</a>
+  <!-- hero -->
+  <section class="hero" aria-labelledby="hero-title">
+    <div class="hero-bg" aria-hidden="true"></div>
+    <div class="hero-spot" aria-hidden="true"></div>
+    <div class="wrap hero-grid">
+      <div class="hero-copy">
+        <a class="pill reveal" href="#download"><span class="pill-tag">0.3</span><span>Downloads and updates for Anvil IDE</span><svg class="arrow-r" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></a>
+        <h1 id="hero-title"><span class="line"><span style="--i:0">Reads like Python.</span></span><span class="line"><span style="--i:1">Runs like C.</span></span></h1>
+        <p class="lead reveal" style="--d:3">Anvil is a statically typed language that compiles to native code. Types are inferred and checked before your program runs.</p>
+        <div class="actions reveal" style="--d:4">
+          <a class="btn primary" id="hero-download" href="https://github.com/Anvil-Script/anvil/releases/latest/download/anvil-linux-x86_64.tar.gz">Download for Linux<svg class="arrow-d" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M4 9l4 4 4-4"/></svg></a>
+          <a class="btn" href="https://github.com/Anvil-Script/anvil/blob/main/docs/guide.md">Read the guide<svg class="arrow-r" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></a>
+        </div>
+        <p class="hero-meta reveal" style="--d:5"><span>Version <span data-version>0.3.0</span></span><span>Linux x86-64</span><span>Apache 2.0</span></p>
       </div>
-      <div class="install"><span class="prompt">$</span><code id="clone">git clone https://github.com/Anvil-Script/anvil.git</code><button type="button" data-copy="clone">Copy</button></div>
+      <div class="term reveal" style="--d:2" role="img" aria-label="A terminal: anvil run shop.anvil prints 2 items, 8.33; anvil build --release shop.anvil writes the program shop; ./shop prints 2 items, 8.33.">
+        <div class="term-bar"><i></i><i></i><i></i><span>~/shop</span></div>
+<pre class="term-body" aria-hidden="true"><span class="p">$</span> anvil run shop.anvil
+<span class="o">2 items, 8.33</span>
+<span class="p">$</span> anvil build --release shop.anvil
+<span class="o">    Finished release build: shop</span>
+<span class="p">$</span> ./shop
+<span class="o">2 items, 8.33</span></pre>
+      </div>
+    </div>
+  </section>
+
+  <div class="marquee" aria-hidden="true">
+    <div class="marquee-track">
+      <span>Compiles to C</span><span>Types inferred</span><span>Bounds and overflow checks</span><span>C libraries with extern</span><span>Packages and lock files</span><span>Language server</span><span>Graph and code editor</span><span>Native desktop app</span><span>Apache 2.0</span>
+      <span>Compiles to C</span><span>Types inferred</span><span>Bounds and overflow checks</span><span>C libraries with extern</span><span>Packages and lock files</span><span>Language server</span><span>Graph and code editor</span><span>Native desktop app</span><span>Apache 2.0</span>
     </div>
   </div>
 
-  <section id="language">
+  <!-- language -->
+  <section id="language" aria-labelledby="language-title">
     <div class="wrap">
-      <div class="eyebrow">The language</div>
-      <h2>Familiar to read. Strict where it counts.</h2>
-      <p class="intro">Blocks are indentation, types are inferred, and functions, records, enums and pipelines are built in. The compiler turns it into C and then into a native program.</p>
-      <div class="split">
-        <div class="code">
-          <div class="bar"><span>shop.anvil</span><span>anvil run shop.anvil</span></div>
-<pre><span class="c">-- a type with a default and a one-line method</span>
-<span class="k">type</span> <span class="t">Item</span>
-    name: <span class="t">str</span>
-    price: <span class="t">float</span>
-    qty: <span class="t">int</span> = 1
+      <div class="eyebrow reveal"><b>01</b>The language</div>
+      <h2 id="language-title" class="reveal" style="--d:1">Familiar to read. Strict where it counts.</h2>
+      <p class="intro reveal" style="--d:2">Blocks are indentation and types are inferred. Records, enums, pipelines and tests are part of the language. The compiler turns a program into C, then into a native executable.</p>
 
-    <span class="k">fn</span> total(<span class="k">self</span>) -&gt; <span class="t">float</span> = <span class="k">self</span>.price * <span class="k">self</span>.qty
+      <div class="tabs reveal" role="tablist" aria-label="Examples" style="--d:3">
+        <span class="tab-ind" aria-hidden="true"></span>
+        <button class="tab" role="tab" id="tab-types" aria-controls="panel-types" aria-selected="true">Types</button>
+        <button class="tab" role="tab" id="tab-pipes" aria-controls="panel-pipes" aria-selected="false" tabindex="-1">Pipelines</button>
+        <button class="tab" role="tab" id="tab-c" aria-controls="panel-c" aria-selected="false" tabindex="-1">C libraries</button>
+        <button class="tab" role="tab" id="tab-tests" aria-controls="panel-tests" aria-selected="false" tabindex="-1">Tests</button>
+      </div>
 
-<span class="k">enum</span> <span class="t">Discount</span>
+      <div class="panels reveal" style="--d:4">
+        <div class="panel" role="tabpanel" id="panel-types" aria-labelledby="tab-types">
+          <div class="code">
+            <div class="code-bar"><span>shop.anvil</span><span>anvil run shop.anvil</span></div>
+<pre class="src">-- a type with a default and a one-line method
+type Item
+    name: str
+    price: float
+    qty: int = 1
+
+    fn total(self) -&gt; float = self.price * self.qty
+
+enum Discount
     None
-    Percent(rate: <span class="t">float</span>)
+    Percent(rate: float)
 
-<span class="k">fn</span> apply(d: <span class="t">Discount</span>, value: <span class="t">float</span>) -&gt; <span class="t">float</span>
-    <span class="k">match</span> d
+fn apply(d: Discount, value: float) -&gt; float
+    match d
         None =&gt; value
         Percent(rate) =&gt; value * (1.0 - rate)
 
-<span class="k">let</span> cart = [Item(<span class="s">"pen"</span>, 1.5, qty: 4), Item(<span class="s">"notebook"</span>, 3.25)]
-<span class="k">let</span> subtotal = cart |&gt; map(.total()) |&gt; sum
-print(<span class="s">"{cart.len} items, {apply(Percent(0.1), subtotal):.2}"</span>)</pre>
-          <div class="out"><b>2 items, 8.33</b></div>
+let cart = [Item("pen", 1.5, qty: 4), Item("notebook", 3.25)]
+let subtotal = cart |&gt; map(.total()) |&gt; sum
+print("{cart.len} items, {apply(Percent(0.1), subtotal):.2}")</pre>
+            <div class="code-out"><span>Output</span><pre>2 items, 8.33</pre></div>
+          </div>
+          <div class="panel-copy">
+            <h3>Records and enums</h3>
+            <p>A type holds fields, defaults and methods. Enum variants can carry data, and a <code>match</code> must cover every variant, or the program does not compile.</p>
+            <ul class="ticks"><li>Fields are typed; locals are inferred</li><li>Named arguments and defaults</li><li><code>"{x:.2}"</code> formats values inside strings</li></ul>
+          </div>
         </div>
-        <div class="features">
-          <div class="feature"><h3>Native speed</h3><p>Compiles through C with optimisations on, and keeps bounds and overflow checks.</p></div>
-          <div class="feature"><h3>Types, inferred</h3><p>Write types where they help. The checker works out the rest.</p></div>
-          <div class="feature"><h3>Enums and match</h3><p>Variants carry data, and a match must cover every case.</p></div>
-          <div class="feature"><h3>Closures and pipelines</h3><p><code>|&gt;</code> chains steps; lambdas compile into plain loops.</p></div>
-          <div class="feature"><h3>C libraries</h3><p>Declare functions in an <code>extern</code> block and call them directly.</p></div>
-          <div class="feature"><h3>Packages</h3><p><code>anvil init</code>, <code>anvil add</code>, a manifest and a lock file.</p></div>
-          <div class="feature"><h3>Tests built in</h3><p><code>test</code> blocks next to the code, run with <code>anvil test</code>.</p></div>
-          <div class="feature"><h3>Any editor</h3><p>A language server, plus support for VS Code, Neovim, Helix and others.</p></div>
+
+        <div class="panel" role="tabpanel" id="panel-pipes" aria-labelledby="tab-pipes" hidden>
+          <div class="code">
+            <div class="code-bar"><span>scores.anvil</span><span>anvil run scores.anvil</span></div>
+<pre class="src">let scores = [("ada", 91), ("alan", 78), ("grace", 88), ("linus", 64)]
+
+let passed = scores
+    |&gt; filter(s =&gt; s[1] &gt;= 70)
+    |&gt; sort_by(s =&gt; -s[1])
+    |&gt; map(s =&gt; "{s[0]} ({s[1]})")
+
+let average = (scores |&gt; map(s =&gt; s[1]) |&gt; sum) as float / scores.len
+print(passed |&gt; join(", "))
+print("average {average:.2}")</pre>
+            <div class="code-out"><span>Output</span><pre>ada (91), grace (88), alan (78)
+average 80.25</pre></div>
+          </div>
+          <div class="panel-copy">
+            <h3>Pipelines</h3>
+            <p><code>|&gt;</code> passes a value through a series of steps. Lambdas passed to <code>map</code>, <code>filter</code> and the other list functions compile to plain loops.</p>
+            <ul class="ticks"><li>Tuples, lists, maps and sets</li><li>Closures over values that do not change</li><li><code>.field</code> as a short lambda</li></ul>
+          </div>
         </div>
+
+        <div class="panel" role="tabpanel" id="panel-c" aria-labelledby="tab-c" hidden>
+          <div class="code">
+            <div class="code-bar"><span>cmath.anvil</span><span>anvil run cmath.anvil</span></div>
+<pre class="src">-- call C directly: declare the functions, link the library
+extern "math.h"
+    link "m"
+    fn cbrt(x: float) -&gt; float
+    fn hypot(x: c_double, y: c_double) -&gt; c_double
+
+print(cbrt(27.0), hypot(3.0, 4.0))</pre>
+            <div class="code-out"><span>Output</span><pre>3.0 5.0</pre></div>
+          </div>
+          <div class="panel-copy">
+            <h3>C libraries</h3>
+            <p>Name the header, the library and the functions in an <code>extern</code> block, then call them like any other function. No wrapper code to write.</p>
+            <ul class="ticks"><li><code>pkg</code> reads flags from pkg-config</li><li>C integer and float types, opaque pointers</li><li>Strings are copied in both directions</li></ul>
+          </div>
+        </div>
+
+        <div class="panel" role="tabpanel" id="panel-tests" aria-labelledby="tab-tests" hidden>
+          <div class="code">
+            <div class="code-bar"><span>slug.anvil</span><span>anvil test slug.anvil</span></div>
+<pre class="src">fn slugify(title: str) -&gt; str
+    title.lower().split() |&gt; join("-")
+
+test "slugify"
+    assert slugify("Hello World") == "hello-world"
+    assert slugify("  Anvil   IDE ") == "anvil-ide"</pre>
+            <div class="code-out"><span>Output</span><pre>test slugify ... ok
+1 test passed</pre></div>
+          </div>
+          <div class="panel-copy">
+            <h3>Tests</h3>
+            <p><code>test</code> blocks sit next to the code they check. <code>anvil test</code> runs them; normal builds leave them out.</p>
+            <ul class="ticks"><li><code>assert</code> with an optional message</li><li>Failures report the line</li><li>Works across a whole project</li></ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="features">
+        <div class="feature reveal"><span class="num">01</span><h3>Native code</h3><p>Compiled through C with optimisation on. Bounds and overflow checks stay on unless you ask for <code>--unchecked</code>.</p></div>
+        <div class="feature reveal" style="--d:1"><span class="num">02</span><h3>Inferred types</h3><p>Write types where they help readers. The checker works out the rest.</p></div>
+        <div class="feature reveal" style="--d:2"><span class="num">03</span><h3>Packages</h3><p><code>anvil init</code>, <code>anvil add</code>, a manifest and a lock file. Packages come from git.</p></div>
+        <div class="feature reveal" style="--d:3"><span class="num">04</span><h3>Any editor</h3><p>A language server, with setup for VS Code, Neovim, Helix, Emacs and others.</p></div>
       </div>
 
       <div class="errors">
-        <div>
-          <h3>Errors that say what to do.</h3>
-          <p>Every mistake is reported with its file, line and column, the code underlined, and a suggested fix. Problems in a running program, such as an index out of range, report the line too.</p>
+        <div class="reveal">
+          <h3>Errors say what to do.</h3>
+          <p>Mistakes are reported with the file, line and column, the code underlined and a suggested fix. When a running program fails, for example on an index out of range, it reports the line as well.</p>
         </div>
-        <div class="code">
-<pre><span class="k">error</span>: mismatched types: expected `int`, found `str`
+        <div class="code reveal" style="--d:1">
+<pre class="err"><b>error</b>: mismatched types: expected `int`, found `str`
   --&gt; shop.anvil:12:14
    |
 12 | let n: int = "x"
-   |              <span class="k">^^^</span>
-  <span class="k">help</span>: convert with `as int`</pre>
+   |              <b>^^^</b>
+  <b>help</b>: convert with `as int`</pre>
         </div>
       </div>
     </div>
   </section>
 
-  <section id="ide" class="dark">
+  <!-- ide -->
+  <section id="ide" class="dark" aria-labelledby="ide-title">
     <div class="wrap">
-      <div class="eyebrow">Anvil IDE</div>
-      <h2>See the program as code and as a graph.</h2>
-      <p class="intro">Anvil IDE shows the same program as a node graph and as code, side by side. Edit either one and the other follows. It runs as a native desktop app.</p>
-      <div class="shot"><img src="assets/ide.webp" width="1440" height="900" alt="Anvil IDE showing a program as a node graph on the left and as code on the right, with an outline of functions and types"></div>
+      <div class="eyebrow reveal"><b>02</b>Anvil IDE</div>
+      <h2 id="ide-title" class="reveal" style="--d:1">One program, two views.</h2>
+      <p class="intro reveal" style="--d:2">Anvil IDE shows a program as a node graph and as code, side by side, and keeps them in step as you edit either one. It runs as a native desktop app and tells you when a new version is out.</p>
+      <div class="shot-wrap">
+        <div class="shot">
+          <img src="assets/ide.webp" srcset="assets/ide.webp 1440w, assets/ide@2x.webp 2880w" sizes="(min-width: 1220px) 1160px, 100vw" width="1440" height="900" alt="Anvil IDE with a program shown as a node graph on the left and as code on the right, an outline of its functions and types, and the program's output below.">
+        </div>
+      </div>
       <div class="ide-grid">
-        <div><h3>Graph and code</h3><p>Typed wires for data, a clear path for control flow, and one shared undo history.</p></div>
-        <div><h3>Your layout</h3><p>Every panel can be hidden, and the layout is remembered.</p></div>
-        <div><h3>Run and check</h3><p>Output, input and errors in one panel, with links to the line.</p></div>
-        <div><h3>Agents</h3><p>Optional AI agents that explain, review and edit, using your own Claude account.</p></div>
+        <div class="reveal"><span class="num">01</span><h3>Graph and code</h3><p>Typed wires for data, a clear path for control flow, and one undo history for both views.</p></div>
+        <div class="reveal" style="--d:1"><span class="num">02</span><h3>Your layout</h3><p>Every panel can be hidden, and the layout is remembered between sessions.</p></div>
+        <div class="reveal" style="--d:2"><span class="num">03</span><h3>Run and check</h3><p>Output, input and errors in one panel, each error linked to its line.</p></div>
+        <div class="reveal" style="--d:3"><span class="num">04</span><h3>Agents</h3><p>Optional AI agents that explain, review and edit the program, using your own Claude account.</p></div>
       </div>
     </div>
   </section>
 
-  <section id="benchmarks">
+  <!-- benchmarks -->
+  <section id="benchmarks" aria-labelledby="bench-title">
     <div class="wrap">
-      <div class="eyebrow">Benchmarks</div>
-      <h2>Close to C and Rust. Far ahead of Python.</h2>
-      <p class="intro">The same programs written in Anvil, C or C++, Rust and Python. Every version prints the same answer. Anvil is built with <code>--unchecked</code> here, without safety checks, like the C programs it is compared with. Lower is better.</p>
-      <div class="stats">
-        <div class="stat"><div class="n" id="stat-python">—</div><div class="l">faster than Python 3, across all eight programs</div></div>
-        <div class="stat"><div class="n" id="stat-c">—</div><div class="l">Anvil's time compared with C/C++, from best to worst case</div></div>
-        <div class="stat"><div class="n" id="stat-checks">—</div><div class="l">the most that Anvil's default safety checks added, in these programs</div></div>
+      <div class="eyebrow reveal"><b>03</b>Benchmarks</div>
+      <h2 id="bench-title" class="reveal" style="--d:1">Close to C and Rust. Far ahead of Python.</h2>
+      <p class="intro reveal" style="--d:2">The same programs written in Anvil, C or C++, Rust and Python. Every version prints the same answer. Lower is better.</p>
+
+      <div class="bench-bar reveal" style="--d:3">
+        <div class="seg" role="group" aria-label="Anvil's safety checks">
+          <span class="seg-label">Anvil's safety checks</span>
+          <button type="button" class="seg-btn" data-checks="off" aria-pressed="true">Off</button>
+          <button type="button" class="seg-btn" data-checks="on" aria-pressed="false">On</button>
+        </div>
+        <p class="seg-note" id="checks-note">Built with <code>--unchecked</code>, without safety checks, like the C programs.</p>
       </div>
-      <div class="group-title">Everyday work</div>
+
+      <div class="stats reveal" style="--d:3">
+        <div class="stat"><div class="n" id="stat-python">—</div><div class="l">faster than Python 3, across eight programs</div></div>
+        <div class="stat"><div class="n" id="stat-c">—</div><div class="l">Anvil's time compared with C/C++, from best to worst case</div></div>
+        <div class="stat"><div class="n" id="stat-checks">—</div><div class="l">the most the safety checks added to any program</div></div>
+      </div>
+
+      <div class="group-title reveal">Everyday work</div>
       <div class="charts" id="charts-real"></div>
-      <div class="group-title">Classic algorithms</div>
+      <div class="group-title reveal">Classic algorithms</div>
       <div class="charts" id="charts-classic"></div>
-      <details>
+
+      <details class="reveal">
         <summary>All results as a table</summary>
         <div class="table-wrap"><table id="table"></table></div>
       </details>
       <div class="method">
-        <p>Best of nine runs on an Intel Core i5-8265U laptop. The Anvil bars use <code>anvil build --unchecked</code>: no bounds, overflow, none or division checks, compiled with -O3 for this CPU. The table also lists the default build, which keeps every check, reports the line of any failure and is compiled to run on any x86-64 machine. C and C++ use gcc and g++ -O2, Rust uses rustc -O (which keeps its bounds checks), and Python is CPython 3.</p>
-        <p>The C, C++ and Rust versions are written the way most people would write them, not tuned by hand. A tuned version can be faster. In the logs test, for example, they copy every piece of text they split, while Anvil's strings share memory. The programs and the runner are in <a href="https://github.com/Anvil-Script/anvil/tree/main/bench">bench/</a>, so you can run them yourself.</p>
+        <p>Best of nine runs on an Intel Core i5-8265U laptop. With checks off, Anvil is built with <code>--unchecked</code> and compiled with -O3 for the machine it runs on. With checks on, it uses the default build: bounds, overflow, <code>none</code> and division checks, each reporting its line, compiled to run on any x86-64 machine. C and C++ use gcc and g++ -O2, Rust uses rustc -O (which keeps its own bounds checks), and Python is CPython 3.</p>
+        <p>The C, C++ and Rust versions are written the way most people would write them, not tuned by hand. In the log test, for example, they copy each piece of text they split, while Anvil's strings share memory. The programs and the runner are in <a href="https://github.com/Anvil-Script/anvil/tree/main/bench">bench/</a>.</p>
       </div>
     </div>
   </section>
 
-  <section id="start">
+  <!-- download -->
+  <section id="download" aria-labelledby="download-title">
     <div class="wrap">
-      <div class="eyebrow">Get started</div>
-      <h2>Three steps.</h2>
-      <p class="intro">You need Node.js 20 or newer and a C compiler (gcc or clang). The Boehm garbage collector is optional.</p>
-      <div class="steps">
-        <div class="step"><div class="num">01</div><h3>Install</h3><pre>git clone https://github.com/Anvil-Script/anvil.git
-cd anvil
-./install.sh</pre></div>
-        <div class="step"><div class="num">02</div><h3>Write</h3><pre>-- hello.anvil
-let name = prompt("Name? ")
-print("Hello, {name}!")</pre></div>
-        <div class="step"><div class="num">03</div><h3>Run</h3><pre>anvil run hello.anvil
-anvil build hello.anvil
-anvil edit hello.anvil</pre></div>
+      <div class="eyebrow reveal"><b>04</b>Download</div>
+      <h2 id="download-title" class="reveal" style="--d:1">Download Anvil.</h2>
+      <p class="intro reveal" style="--d:2">Anvil runs on Linux. The download has the language, Anvil IDE and its desktop app.</p>
+
+      <div class="dl-grid">
+        <article class="dl-main reveal" style="--d:3">
+          <h3>Anvil IDE for Linux</h3>
+          <p class="dl-meta"><span>Version <b data-version>0.3.0</b></span><span data-date-wrap hidden>Released <b data-date></b></span><span data-size-wrap hidden><b data-size="anvil-linux-x86_64.tar.gz"></b></span><span>x86-64</span></p>
+          <div class="dl-actions">
+            <a class="btn primary big" href="https://github.com/Anvil-Script/anvil/releases/latest/download/anvil-linux-x86_64.tar.gz">Download<svg class="arrow-d" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M4 9l4 4 4-4"/></svg></a>
+            <a class="text-link" href="https://github.com/Anvil-Script/anvil/releases/latest/download/SHA256SUMS">SHA-256 checksums</a>
+            <a class="text-link" href="https://github.com/Anvil-Script/anvil/releases">All releases</a>
+          </div>
+          <ol class="steps" id="steps">
+            <li>
+              <h4>Install</h4>
+              <div class="cmd"><pre id="install-cmd">tar -xzf anvil-linux-x86_64.tar.gz
+cd anvil-*/
+./install.sh</pre><button type="button" class="copy" data-copy="install-cmd">Copy</button></div>
+              <p>The installer adds the <code>anvil</code> command and puts Anvil IDE in your app launcher.</p>
+            </li>
+            <li>
+              <h4>Start</h4>
+              <p>Open Anvil IDE from the app launcher, or run <code>anvil edit hello.anvil</code>. Run programs from a terminal with <code>anvil run</code>.</p>
+            </li>
+            <li>
+              <h4>Stay up to date</h4>
+              <p>Anvil IDE checks for new releases when it starts and installs them when you click Update. In a terminal, run <code>anvil upgrade</code>. Every download is checked against its SHA-256 checksum.</p>
+            </li>
+          </ol>
+        </article>
+        <div class="dl-side">
+          <article class="dl-card reveal" style="--d:4">
+            <h3>Language only</h3>
+            <p>The compiler, the <code>anvil</code> command, the language server and editor support, without Anvil IDE. No npm packages needed.</p>
+            <a class="text-link strong" href="https://github.com/Anvil-Script/anvil/releases/latest/download/anvil-lang.tar.gz">anvil-lang.tar.gz<span data-size-wrap hidden> · <span data-size="anvil-lang.tar.gz"></span></span></a>
+          </article>
+          <article class="dl-card reveal" style="--d:5">
+            <h3>Requirements</h3>
+            <ul class="req">
+              <li><span>Node.js</span><span>20 or newer</span></li>
+              <li><span>C compiler</span><span>gcc or clang</span></li>
+              <li><span>Desktop window</span><span>GTK 4, WebKitGTK 6.0</span></li>
+              <li><span>Optional</span><span>Boehm GC</span></li>
+            </ul>
+            <p class="small">Without GTK, Anvil IDE opens in your browser instead.</p>
+          </article>
+          <article class="dl-card reveal" style="--d:6">
+            <h3>From source</h3>
+            <div class="cmd small"><pre id="source-cmd">git clone https://github.com/Anvil-Script/anvil.git
+cd anvil &amp;&amp; npm install &amp;&amp; ./install.sh</pre><button type="button" class="copy" data-copy="source-cmd">Copy</button></div>
+          </article>
+        </div>
       </div>
+      <p class="os-note" id="os-note" hidden>This computer does not appear to run Linux. Windows and macOS builds are not available yet.</p>
     </div>
   </section>
 </main>
 
-<footer>
+<footer class="site-footer">
   <div class="wrap">
-    <span>Anvil is open source under the Apache License 2.0. Created by Ionescu Teofil-Mihai.</span>
-    <span><a href="https://github.com/Anvil-Script/anvil">GitHub</a> · <a href="https://github.com/Anvil-Script/anvil/blob/main/docs/guide.md">Guide</a> · <a href="https://github.com/Anvil-Script/anvil/blob/main/docs/editors.md">Editors</a></span>
+    <div class="wordmark" aria-hidden="true">Anvil</div>
+    <div class="footer-row">
+      <span>Open source under the Apache License 2.0. Created by Ionescu Teofil-Mihai.</span>
+      <nav aria-label="Footer">
+        <a href="https://github.com/Anvil-Script/anvil">GitHub</a>
+        <a href="https://github.com/Anvil-Script/anvil/blob/main/docs/guide.md">Guide</a>
+        <a href="https://github.com/Anvil-Script/anvil/blob/main/docs/editors.md">Editors</a>
+        <a href="https://github.com/Anvil-Script/anvil/releases">Releases</a>
+      </nav>
+    </div>
   </div>
 </footer>
 
 <div class="tip" id="tip" role="tooltip"></div>
-
-<script>
-// measured by bench/run.js; see bench/results.md
-const RESULTS = [
-  { id: 'logs', group: 'real', title: 'Log analysis', desc: 'Write 400,000 web server log lines, parse them and total the traffic per endpoint.', anvil: 188, checked: 206, c: 225, cLabel: 'C++', rust: 271, python: 1171 },
-  { id: 'orders', group: 'real', title: 'Sales report', desc: 'Build 300,000 order records, total the revenue per customer and rank them.', anvil: 27, checked: 28, c: 17, cLabel: 'C++', rust: 16, python: 521 },
-  { id: 'words', group: 'real', title: 'Word counting', desc: 'Count 2 million words in a hash map.', anvil: 181, checked: 184, c: 96, cLabel: 'C++', rust: 155, python: 1226 },
-  { id: 'nbody', group: 'real', title: 'Physics simulation', desc: 'Move the Sun and four planets through 300,000 time steps.', anvil: 18, checked: 23, c: 22, cLabel: 'C', rust: 17, python: 2153 },
-  { id: 'mandelbrot', group: 'classic', title: 'Mandelbrot', desc: 'Total iterations over a 600 × 400 grid.', anvil: 40, checked: 41, c: 41, cLabel: 'C', rust: 42, python: 4791 },
-  { id: 'sieve', group: 'classic', title: 'Prime sieve', desc: 'Count the primes below five million.', anvil: 12, checked: 12, c: 12, cLabel: 'C', rust: 12, python: 1079 },
-  { id: 'collatz', group: 'classic', title: 'Collatz', desc: 'The longest Collatz chain below 300,000.', anvil: 55, checked: 74, c: 43, cLabel: 'C', rust: 35, python: 5346 },
-  { id: 'fib', group: 'classic', title: 'Recursion', desc: 'Naive recursive Fibonacci.', anvil: 4, checked: 1, c: 5, cLabel: 'C', rust: 8, python: 304 },
-];
-const fmt = (ms) => ms.toLocaleString('en-US') + ' ms';
-const ratio = (a, b) => (a / b >= 10 ? Math.round(a / b) : (a / b).toFixed(1)) + '×';
-const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
-
-// headline numbers come from the data, not typed in
-const vsPython = RESULTS.map((r) => r.python / r.anvil);
-document.getElementById('stat-python').textContent = `${Math.floor(Math.min(...vsPython))}–${Math.round(Math.max(...vsPython))}×`;
-const vsC = RESULTS.map((r) => r.anvil / r.c);
-document.getElementById('stat-c').textContent = `${Math.min(...vsC).toFixed(1)}–${Math.max(...vsC).toFixed(1)}×`;
-document.getElementById('stat-checks').textContent = `${Math.max(...RESULTS.map((r) => r.checked / r.anvil)).toFixed(1)}×`;
-
-const tip = document.getElementById('tip');
-function showTip(e, html) {
-  tip.innerHTML = html;
-  tip.style.opacity = 1;
-  const x = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8);
-  tip.style.left = x + 'px';
-  tip.style.top = (e.clientY - tip.offsetHeight - 12) + 'px';
-}
-const hideTip = () => (tip.style.opacity = 0);
-
-for (const r of RESULTS) {
-  const box = el('div', 'chart');
-  box.append(el('h3', '', r.title), el('p', 'desc', r.desc));
-  const rows = [
-    { name: 'Anvil', ms: r.anvil, cls: 'anvil' },
-    { name: r.cLabel, ms: r.c },
-    { name: 'Rust', ms: r.rust },
-  ];
-  // the compiled languages share one scale; Python is far off it and is shown as a number
-  const max = Math.max(...rows.map((x) => x.ms));
-  for (const x of rows) {
-    const row = el('div', 'row' + (x.cls ? ' ' + x.cls : ''));
-    const track = el('div', 'track');
-    const fill = el('div', 'fill');
-    fill.style.width = (x.ms / max) * 100 + '%';
-    track.append(fill);
-    row.append(el('span', 'name', x.name), track, el('span', 'ms', fmt(x.ms)));
-    const rel = x.name === 'Anvil' ? '' : `<br>${x.ms < r.anvil ? ratio(r.anvil, x.ms) + ' faster than Anvil' : x.ms > r.anvil ? ratio(x.ms, r.anvil) + ' slower than Anvil' : 'same as Anvil'}`;
-    row.addEventListener('mousemove', (e) => showTip(e, `<b>${x.name}</b> · ${fmt(x.ms)}${rel}`));
-    row.addEventListener('mouseleave', hideTip);
-    box.append(row);
-  }
-  const py = el('div', 'row python');
-  py.append(el('span', 'name', 'Python 3'), el('div', 'track'), el('span', 'ms', fmt(r.python)));
-  py.addEventListener('mousemove', (e) => showTip(e, `<b>Python 3</b> · ${fmt(r.python)}<br>${ratio(r.python, r.anvil)} slower than Anvil, off this scale`));
-  py.addEventListener('mouseleave', hideTip);
-  box.append(py);
-  document.getElementById(r.group === 'real' ? 'charts-real' : 'charts-classic').append(box);
-}
-
-const table = document.getElementById('table');
-const head = table.createTHead().insertRow();
-for (const h of ['Program', 'Anvil (no checks)', 'Anvil (checked)', 'C / C++ (-O2)', 'Rust (-O)', 'Python 3', 'Anvil vs Python']) head.append(el('th', '', h));
-const body = table.createTBody();
-for (const r of RESULTS) {
-  const tr = body.insertRow();
-  for (const v of [r.title, fmt(r.anvil), fmt(r.checked), `${fmt(r.c)} (${r.cLabel})`, fmt(r.rust), fmt(r.python), ratio(r.python, r.anvil) + ' faster']) tr.append(el('td', '', v));
-}
-
-for (const b of document.querySelectorAll('[data-copy]')) {
-  b.addEventListener('click', () => {
-    navigator.clipboard.writeText(document.getElementById(b.dataset.copy).textContent).then(() => {
-      b.textContent = 'Copied';
-      setTimeout(() => (b.textContent = 'Copy'), 1400);
-    });
-  });
-}
-</script>
+<script src="assets/site.js" defer></script>
 </body>
 </html>

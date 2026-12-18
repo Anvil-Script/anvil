@@ -8,7 +8,7 @@
 // A git checkout is never touched; it is updated with `git pull`.
 
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, rmSync, readdirSync, renameSync, writeFileSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, readdirSync, renameSync, writeFileSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { join, dirname, sep } from 'node:path';
 import { homedir } from 'node:os';
 import { spawnSync } from 'node:child_process';
@@ -119,6 +119,13 @@ export async function upgrade({ onProgress = () => {} } = {}) {
     if (t.status !== 0) throw new Error(`could not unpack the release: ${t.stderr}`);
     const top = readdirSync(unpacked).filter((n) => statSync(join(unpacked, n)).isDirectory());
     if (top.length !== 1 || !existsSync(join(unpacked, top[0], 'install.sh'))) throw new Error('the release archive does not have the expected layout');
+    let packed = '';
+    try {
+      packed = JSON.parse(readFileSync(join(unpacked, top[0], 'package.json'), 'utf8')).version;
+    } catch {
+      // checked just below
+    }
+    if (packed !== info.latest) throw new Error(`the release is tagged ${info.latest} but contains Anvil ${packed || 'of no version'}; nothing was changed`);
     const target = join(home, 'versions', info.latest);
     rmSync(target, { recursive: true, force: true });
     mkdirSync(dirname(target), { recursive: true });

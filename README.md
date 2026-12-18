@@ -36,21 +36,47 @@ These benchmarks were run on an Intel i5-8265U; [bench/results.md](bench/results
 
 Requirements:
 
+- Linux on x86-64;
 - Node.js 20 or newer;
 - a C compiler (gcc or clang);
+- for the desktop window, GTK 4 and WebKitGTK 6.0 (without them, Anvil IDE opens in the browser);
 - optionally, the Boehm garbage collector (`gc` on Arch, `libgc-dev` on Debian and Ubuntu).
+
+**From a release.** Download `anvil-linux-x86_64.tar.gz` from the
+[website](https://anvil-script.github.io/anvil/#download) or the
+[latest release](https://github.com/Anvil-Script/anvil/releases/latest), then:
+
+```sh
+tar -xzf anvil-linux-x86_64.tar.gz
+cd anvil-*/
+./install.sh          # installs to ~/.local/share/anvil and adds Anvil IDE to the app launcher
+```
+
+Anvil IDE tells you when a new release is out and installs it when you click
+Update. From a terminal, run `anvil upgrade`. Downloads are checked against the
+release's SHA-256 checksums.
+
+`anvil-lang.tar.gz` on the same page is the language alone, without Anvil IDE.
+It needs nothing but Node.js and a C compiler.
+
+**From source.**
 
 ```sh
 git clone https://github.com/Anvil-Script/anvil.git
 cd anvil
-npm install
-./install.sh          # links bin/anvil into ~/.local/bin
+npm install           # only needed for the agents in Anvil IDE
+./install.sh          # links this folder's bin/anvil into ~/.local/bin
 ```
 
-`npm install` is needed only for the editor's agents.
-`scripts/package-language.sh` builds a separate download of the language
-alone, which needs nothing but Node.js and a C compiler. It leaves out the
-IDE (Anvil IDE), its desktop app and its agents.
+A git checkout updates with `git pull`.
+
+## Releases
+
+Pushing a tag such as `v0.3.1` runs `.github/workflows/release.yml`. The tag
+has to match the version in `package.json` and `src/codegen.js`. The workflow
+tests Anvil, then builds `anvil-linux-x86_64.tar.gz`, `anvil-lang.tar.gz` and
+`SHA256SUMS`, and publishes them with the matching section of
+[CHANGELOG.md](CHANGELOG.md).
 
 ## Use
 
@@ -65,6 +91,7 @@ IDE (Anvil IDE), its desktop app and its agents.
 | `anvil init name` | start a project with an `anvil.toml` |
 | `anvil add owner/repo` | add a package from a git repository |
 | `anvil lsp` | the language server, for other editors |
+| `anvil upgrade` | update Anvil to the newest release |
 
 Programs can call C libraries directly: see the C libraries section of the
 guide.

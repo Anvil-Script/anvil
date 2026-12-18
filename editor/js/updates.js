@@ -55,6 +55,8 @@ export class Updates {
       foot = f;
       closeDialog = close;
       body.append(h('div.update-body', h('div.update-line', 'Checking for updates…')));
+      // the dialog drops an empty button row, so it starts with one button
+      foot.append(h('div.grow'), h('button.btn', { onclick: close }, 'Close'));
     }, { width: '520px' });
     const info = !fresh && this.info ? this.info : await this.check(true);
     this.show(info, body, foot, closeDialog);
