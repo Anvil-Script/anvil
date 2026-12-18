@@ -1,0 +1,82 @@
+{
+  "name": "Anvil",
+  "scopeName": "source.anvil",
+  "fileTypes": ["anvil"],
+  "patterns": [{ "include": "#code" }],
+  "repository": {
+    "code": {
+      "patterns": [
+        { "include": "#comment" },
+        { "include": "#string-block" },
+        { "include": "#string" },
+        { "include": "#declaration" },
+        { "include": "#keywords" },
+        { "include": "#constants" },
+        { "include": "#numbers" },
+        { "include": "#types" },
+        { "include": "#calls" },
+        { "include": "#operators" }
+      ]
+    },
+    "comment": { "name": "comment.line.double-dash.anvil", "match": "--.*$" },
+    "escape": { "name": "constant.character.escape.anvil", "match": "\\\\(u\\{[0-9A-Fa-f]+\\}|[nrt0e\\\\\"{}])|\\{\\{|\\}\\}" },
+    "interpolation": {
+      "name": "meta.interpolation.anvil",
+      "begin": "\\{",
+      "beginCaptures": { "0": { "name": "punctuation.section.interpolation.begin.anvil" } },
+      "end": "\\}",
+      "endCaptures": { "0": { "name": "punctuation.section.interpolation.end.anvil" } },
+      "patterns": [{ "include": "#code" }]
+    },
+    "string": {
+      "name": "string.quoted.double.anvil",
+      "begin": "\"",
+      "end": "\"|$",
+      "patterns": [{ "include": "#escape" }, { "include": "#interpolation" }]
+    },
+    "string-block": {
+      "name": "string.quoted.triple.anvil",
+      "begin": "\"\"\"",
+      "end": "\"\"\"",
+      "patterns": [{ "include": "#escape" }, { "include": "#interpolation" }]
+    },
+    "declaration": {
+      "patterns": [
+        { "match": "\\b(fn)\\s+([A-Za-z_]\\w*)", "captures": { "1": { "name": "storage.type.function.anvil" }, "2": { "name": "entity.name.function.anvil" } } },
+        { "match": "\\b(type|enum)\\s+([A-Z]\\w*)", "captures": { "1": { "name": "storage.type.anvil" }, "2": { "name": "entity.name.type.anvil" } } },
+        { "match": "\\b(let|var)\\s+([A-Za-z_]\\w*)", "captures": { "1": { "name": "storage.type.anvil" }, "2": { "name": "variable.other.anvil" } } }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        { "name": "keyword.control.anvil", "match": "\\b(if|else|then|for|in|while|loop|break|continue|return|match)\\b" },
+        { "name": "storage.type.anvil", "match": "\\b(fn|let|var|type|enum|test|use|extern|assert)\\b" },
+        { "name": "keyword.operator.word.anvil", "match": "\\b(and|or|not|is|as|by)\\b" },
+        { "name": "variable.language.self.anvil", "match": "\\bself\\b" }
+      ]
+    },
+    "constants": { "name": "constant.language.anvil", "match": "\\b(true|false|none|PI|TAU|E|INF)\\b" },
+    "numbers": {
+      "patterns": [
+        { "name": "constant.numeric.hex.anvil", "match": "\\b0[xX][0-9A-Fa-f_]+\\b" },
+        { "name": "constant.numeric.binary.anvil", "match": "\\b0[bB][01_]+\\b" },
+        { "name": "constant.numeric.anvil", "match": "\\b[0-9][0-9_]*(\\.[0-9][0-9_]*)?([eE][+-]?[0-9]+)?\\b" }
+      ]
+    },
+    "types": {
+      "patterns": [
+        { "name": "support.type.primitive.anvil", "match": "\\b(int|float|bool|str|cptr|c_[a-z0-9]+)\\b" },
+        { "name": "entity.name.type.anvil", "match": "\\b[A-Z][A-Za-z0-9_]*\\b" }
+      ]
+    },
+    "calls": { "match": "\\b([a-z_][A-Za-z0-9_]*)(?=\\s*\\()", "captures": { "1": { "name": "entity.name.function.call.anvil" } } },
+    "operators": {
+      "patterns": [
+        { "name": "keyword.operator.pipe.anvil", "match": "\\|>" },
+        { "name": "keyword.operator.arrow.anvil", "match": "=>|->" },
+        { "name": "keyword.operator.range.anvil", "match": "\\.\\.=?" },
+        { "name": "keyword.operator.anvil", "match": "\\?\\?|==|!=|<=|>=|\\*\\*=?|//=?|[-+*/%]=?|[<>=?]" }
+      ]
+    }
+  }
+}

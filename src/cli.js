@@ -56,6 +56,7 @@ ${cmd('remove <name>', 'Remove a dependency')}
 ${cmd('fetch', 'Download dependencies (pinned in anvil.lock)')}
 ${cmd('update', 'Move dependencies to their newest commits')}
 ${cmd('c <file>', 'Print the generated C')}
+${cmd('lsp', 'Run the language server (for editors)')}
 ${cmd('version', 'Show version information')}
 
 ${head('Options:')}
@@ -404,6 +405,11 @@ export async function main(argv) {
     case 'fetch':
     case 'install': return fetchCommand(false);
     case 'update': return fetchCommand(true);
+    case 'lsp': {
+      const { startLsp } = await import('./lsp.js');
+      startLsp();
+      return;
+    }
     case 'edit':
     case 'editor':
       return editCommand(args);

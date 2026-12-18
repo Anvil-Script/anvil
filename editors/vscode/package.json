@@ -1,0 +1,31 @@
+{
+  "name": "anvil-lang",
+  "displayName": "Anvil",
+  "description": "Anvil language support: syntax colours, errors as you type, hover types, go to definition, completion, formatting and running programs.",
+  "version": "0.2.0",
+  "publisher": "anvil",
+  "license": "Apache-2.0",
+  "author": "Ionescu Teofil-Mihai",
+  "engines": { "vscode": "^1.75.0" },
+  "categories": ["Programming Languages", "Linters", "Formatters"],
+  "main": "./extension.js",
+  "activationEvents": ["onLanguage:anvil"],
+  "contributes": {
+    "languages": [{ "id": "anvil", "aliases": ["Anvil", "anvil"], "extensions": [".anvil"], "configuration": "./language-configuration.json" }],
+    "grammars": [{ "language": "anvil", "scopeName": "source.anvil", "path": "./syntaxes/anvil.tmLanguage.json" }],
+    "configuration": {
+      "title": "Anvil",
+      "properties": {
+        "anvil.path": { "type": "string", "default": "anvil", "description": "The anvil command (a path, or a name found on PATH)." }
+      }
+    },
+    "commands": [
+      { "command": "anvil.run", "title": "Anvil: Run File", "icon": "$(play)" },
+      { "command": "anvil.openEditor", "title": "Anvil: Open in the Anvil Editor" },
+      { "command": "anvil.restartServer", "title": "Anvil: Restart Language Server" }
+    ],
+    "menus": {
+      "editor/title": [{ "command": "anvil.run", "when": "editorLangId == anvil", "group": "navigation" }]
+    }
+  }
+}
