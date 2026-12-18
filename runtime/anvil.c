@@ -12,11 +12,34 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <sys/ioctl.h>
 #include <sys/stat.h>
-#include <termios.h>
 #include <time.h>
+
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <conio.h>
+#include <io.h>
+#include <process.h>
+#include <shellapi.h>
+#define getpid _getpid
+/* memmem is a GNU extension; Windows does not have it */
+static void *memmem(const void *hay, size_t hn, const void *needle, size_t nn) {
+  if (nn == 0) return (void *)hay;
+  const unsigned char *h = hay, *n = needle;
+  for (size_t i = 0; i + nn <= hn; i++) {
+    if (h[i] == n[0] && memcmp(h + i, n, nn) == 0) return (void *)(h + i);
+  }
+  return NULL;
+}
+#ifndef ENABLE_VIRTUAL_TERMINAL_PROCESSING
+#define ENABLE_VIRTUAL_TERMINAL_PROCESSING 0x0004
+#endif
+#else
+#include <sys/ioctl.h>
+#include <termios.h>
 #include <unistd.h>
+#endif
 
 /* ---- state -------------------------------------------------------------- */
 
@@ -29,7 +52,7 @@ static bool anv_color_err = false;  /* colours in crash reports */
 static bool anv_editor = false;     /* running inside the Anvil editor: send it markers */
 static int anv_argc = 0;
 static char **anv_argv = NULL;
-static struct timespec anv_start;
+static double anv_start; /* monotonic seconds when the program started */
 static const char *anv_file = "program.anvil";
 static const char *const *anv_lines = NULL;
 static int anv_line_count = 0;
@@ -38,7 +61,9 @@ static const int *anv_file_starts = NULL;
 static int anv_file_count = 0;
 static bool anv_cursor_hidden = false;
 static bool anv_raw_mode = false;
+#ifndef _WIN32
 static struct termios anv_saved_termios;
+#endif
 static bool anv_stdin_eof = false;
 
 /* ---- string builder ----------------------------------------------------- */
@@ -363,7 +388,9 @@ void anv_set_files(const char *const *names, const int *starts, int count) {
 
 static void restore_terminal(void) {
   if (anv_raw_mode) {
+#ifndef _WIN32
     tcsetattr(0, TCSANOW, &anv_saved_termios);
+#endif
     anv_raw_mode = false;
   }
   if (anv_cursor_hidden) {
@@ -995,19 +1022,25 @@ double anv_rand_float(double lo, double hi) {
 
 static AnvText read_line(void) {
   anv_out_flush();
-  char *line = NULL;
-  size_t cap = 0;
-  ssize_t n = getline(&line, &cap, stdin);
-  if (n < 0) {
-    free(line);
+  AnvSB sb;
+  anv_sb_init(&sb, 128);
+  char buf[1024];
+  bool got = false;
+  while (fgets(buf, sizeof buf, stdin)) {
+    got = true;
+    size_t n = strlen(buf);
+    bool end = n > 0 && buf[n - 1] == '\n';
+    anv_sb_add(&sb, buf, (int64_t)(end ? n - 1 : n));
+    if (end) break;
+  }
+  if (!got) {
     anv_stdin_eof = true;
     return ANV_TEXT("", 0, true);
   }
-  while (n > 0 && (line[n - 1] == '\n' || line[n - 1] == '\r')) n--;
-  char *p = anv_alloc_atomic((size_t)(n ? n : 1));
-  memcpy(p, line, (size_t)n);
-  free(line);
-  return anv_text_make(p, n, all_ascii(p, n));
+  AnvText line = anv_sb_done(&sb);
+  int64_t n = ANV_LEN(line);
+  while (n > 0 && line.p[n - 1] == '\r') n--;
+  return anv_text_make(line.p, n, all_ascii(line.p, n));
 }
 
 static void show_prompt(AnvText prompt, bool has_prompt) {
@@ -1036,20 +1069,39 @@ AnvText anv_prompt(AnvText prompt, bool has_prompt, int line) {
 
 /* ---- time --------------------------------------------------------------- */
 
-double anv_time(void) {
+/* seconds from an arbitrary point; never goes backwards */
+static double mono_seconds(void) {
+#ifdef _WIN32
+  static LARGE_INTEGER freq;
+  LARGE_INTEGER now;
+  if (!freq.QuadPart) QueryPerformanceFrequency(&freq);
+  QueryPerformanceCounter(&now);
+  return (double)now.QuadPart / (double)freq.QuadPart;
+#else
   struct timespec now;
   clock_gettime(CLOCK_MONOTONIC, &now);
-  return (double)(now.tv_sec - anv_start.tv_sec) + (double)(now.tv_nsec - anv_start.tv_nsec) / 1e9;
+  return (double)now.tv_sec + (double)now.tv_nsec / 1e9;
+#endif
 }
+
+double anv_time(void) { return mono_seconds() - anv_start; }
 
 void anv_wait(double seconds) {
   anv_out_flush();
   if (!(seconds > 0)) return;
   if (seconds > 1e9) seconds = 1e9;
+#ifdef _WIN32
+  while (seconds > 0) {
+    double part = seconds > 86400 ? 86400 : seconds;
+    Sleep((DWORD)(part * 1000.0 + 0.5));
+    seconds -= part;
+  }
+#else
   struct timespec ts;
   ts.tv_sec = (time_t)seconds;
   ts.tv_nsec = (long)((seconds - (double)ts.tv_sec) * 1e9);
   while (nanosleep(&ts, &ts) < 0 && errno == EINTR) {}
+#endif
 }
 
 /* ---- files and arguments ------------------------------------------------ */
@@ -1070,9 +1122,30 @@ static char *c_path(AnvText path) {
   return p;
 }
 
+#ifdef _WIN32
+/* Windows takes file names as UTF-16; Anvil text is UTF-8 */
+static wchar_t *wide(const char *s) {
+  int n = MultiByteToWideChar(CP_UTF8, 0, s, -1, NULL, 0);
+  if (n <= 0) return NULL;
+  wchar_t *w = anv_alloc_atomic((size_t)n * sizeof(wchar_t));
+  MultiByteToWideChar(CP_UTF8, 0, s, -1, w, n);
+  return w;
+}
+#endif
+
+static FILE *open_file(const char *name, const char *mode) {
+#ifdef _WIN32
+  wchar_t *wname = wide(name);
+  wchar_t *wmode = wide(mode);
+  return wname && wmode ? _wfopen(wname, wmode) : NULL;
+#else
+  return fopen(name, mode);
+#endif
+}
+
 AnvText anv_read_file(AnvText path, int line) {
   char *name = c_path(path);
-  FILE *f = fopen(name, "rb");
+  FILE *f = open_file(name, "rb");
   if (!f) anv_crash(line, "cannot open \"%s\": %s", name, strerror(errno));
   AnvSB sb;
   anv_sb_init(&sb, 4096);
@@ -1086,7 +1159,7 @@ AnvText anv_read_file(AnvText path, int line) {
 
 void anv_write_file(AnvText path, AnvText content, bool append, int line) {
   char *name = c_path(path);
-  FILE *f = fopen(name, append ? "ab" : "wb");
+  FILE *f = open_file(name, append ? "ab" : "wb");
   if (!f) anv_crash(line, "cannot write \"%s\": %s", name, strerror(errno));
   if (fwrite(content.p, 1, (size_t)ANV_LEN(content), f) != (size_t)ANV_LEN(content)) {
     fclose(f);
@@ -1096,8 +1169,13 @@ void anv_write_file(AnvText path, AnvText content, bool append, int line) {
 }
 
 bool anv_file_exists(AnvText path) {
+#ifdef _WIN32
+  wchar_t *w = wide(c_path(path));
+  return w && GetFileAttributesW(w) != INVALID_FILE_ATTRIBUTES;
+#else
   struct stat st;
   return stat(c_path(path), &st) == 0;
+#endif
 }
 
 /* ---- terminal ----------------------------------------------------------- */
@@ -1120,13 +1198,77 @@ void anv_move_cursor(int64_t row, int64_t col) {
 }
 
 int64_t anv_terminal_size(bool width) {
+#ifdef _WIN32
+  CONSOLE_SCREEN_BUFFER_INFO info;
+  if (GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &info)) {
+    return width ? info.srWindow.Right - info.srWindow.Left + 1 : info.srWindow.Bottom - info.srWindow.Top + 1;
+  }
+#else
   struct winsize ws;
   if (ioctl(1, TIOCGWINSZ, &ws) == 0 && ws.ws_col > 0) return width ? ws.ws_col : ws.ws_row;
+#endif
   const char *env = getenv(width ? "COLUMNS" : "LINES");
   if (env && atoi(env) > 0) return atoi(env);
   return width ? 80 : 24;
 }
 
+/* a key from the bytes a terminal sends for it */
+static AnvText decode_key(const unsigned char *buf, int n) {
+  if (n <= 0) return ANV_TEXT("", 0, true);
+  if (buf[0] == 0x1b) {
+    if (n >= 3 && (buf[1] == '[' || buf[1] == 'O')) {
+      switch (buf[2]) {
+        case 'A': return ANV_TEXT("up", 2, true);
+        case 'B': return ANV_TEXT("down", 4, true);
+        case 'C': return ANV_TEXT("right", 5, true);
+        case 'D': return ANV_TEXT("left", 4, true);
+      }
+    }
+    return ANV_TEXT("escape", 6, true);
+  }
+  if (buf[0] == ' ') return ANV_TEXT("space", 5, true);
+  if (buf[0] == '\n' || buf[0] == '\r') return ANV_TEXT("enter", 5, true);
+  if (buf[0] == 127 || buf[0] == 8) return ANV_TEXT("backspace", 9, true);
+  if (buf[0] == '\t') return ANV_TEXT("tab", 3, true);
+  int w = utf8_width(buf[0]);
+  if (w > n) w = n;
+  char *p = anv_alloc_atomic((size_t)w);
+  memcpy(p, buf, (size_t)w);
+  return anv_text_make(p, w, w == 1);
+}
+
+#ifdef _WIN32
+AnvText anv_key_pressed(void) {
+  anv_out_flush();
+  HANDLE in = GetStdHandle(STD_INPUT_HANDLE);
+  DWORD mode;
+  if (GetConsoleMode(in, &mode)) {
+    if (!_kbhit()) return ANV_TEXT("", 0, true);
+    wint_t c = _getwch();
+    if (c == 0 || c == 0xE0) {
+      switch (_getwch()) {
+        case 72: return ANV_TEXT("up", 2, true);
+        case 80: return ANV_TEXT("down", 4, true);
+        case 75: return ANV_TEXT("left", 4, true);
+        case 77: return ANV_TEXT("right", 5, true);
+      }
+      return ANV_TEXT("", 0, true);
+    }
+    if (c == 27) return ANV_TEXT("escape", 6, true);
+    wchar_t wc = (wchar_t)c;
+    unsigned char buf[8];
+    int n = WideCharToMultiByte(CP_UTF8, 0, &wc, 1, (char *)buf, sizeof buf, NULL, NULL);
+    return decode_key(buf, n);
+  }
+  /* a pipe, as in Anvil IDE: read only what is already waiting */
+  DWORD waiting = 0;
+  if (!PeekNamedPipe(in, NULL, 0, NULL, &waiting, NULL) || waiting == 0) return ANV_TEXT("", 0, true);
+  unsigned char buf[16];
+  DWORD got = 0;
+  if (!ReadFile(in, buf, waiting < sizeof buf ? waiting : (DWORD)sizeof buf, &got, NULL)) return ANV_TEXT("", 0, true);
+  return decode_key(buf, (int)got);
+}
+#else
 static void enter_raw_mode(void) {
   if (anv_raw_mode) return;
   if (isatty(0)) {
@@ -1149,28 +1291,9 @@ AnvText anv_key_pressed(void) {
   enter_raw_mode();
   unsigned char buf[16];
   ssize_t n = read(0, buf, sizeof buf);
-  if (n <= 0) return ANV_TEXT("", 0, true);
-  if (buf[0] == 0x1b) {
-    if (n >= 3 && (buf[1] == '[' || buf[1] == 'O')) {
-      switch (buf[2]) {
-        case 'A': return ANV_TEXT("up", 2, true);
-        case 'B': return ANV_TEXT("down", 4, true);
-        case 'C': return ANV_TEXT("right", 5, true);
-        case 'D': return ANV_TEXT("left", 4, true);
-      }
-    }
-    return ANV_TEXT("escape", 6, true);
-  }
-  if (buf[0] == ' ') return ANV_TEXT("space", 5, true);
-  if (buf[0] == '\n' || buf[0] == '\r') return ANV_TEXT("enter", 5, true);
-  if (buf[0] == 127 || buf[0] == 8) return ANV_TEXT("backspace", 9, true);
-  if (buf[0] == '\t') return ANV_TEXT("tab", 3, true);
-  int w = utf8_width(buf[0]);
-  if (w > n) w = (int)n;
-  char *p = anv_alloc_atomic((size_t)w);
-  memcpy(p, buf, (size_t)w);
-  return anv_text_make(p, w, w == 1);
+  return decode_key(buf, n > 0 ? (int)n : 0);
 }
+#endif
 
 /* ---- start and finish --------------------------------------------------- */
 
@@ -1186,7 +1309,35 @@ void anv_init(int argc, char **argv) {
 #endif
   anv_argc = argc;
   anv_argv = argv;
-  clock_gettime(CLOCK_MONOTONIC, &anv_start);
+  anv_start = mono_seconds();
+#ifdef _WIN32
+  /* the C library's arguments are in the local code page; take them as UTF-8 */
+  int wargc = 0;
+  LPWSTR *wargv = CommandLineToArgvW(GetCommandLineW(), &wargc);
+  if (wargv) {
+    char **utf8 = anv_alloc((size_t)(wargc + 1) * sizeof(char *));
+    for (int i = 0; i < wargc; i++) {
+      int n = WideCharToMultiByte(CP_UTF8, 0, wargv[i], -1, NULL, 0, NULL, NULL);
+      utf8[i] = anv_alloc_atomic((size_t)(n > 0 ? n : 1));
+      if (n > 0) WideCharToMultiByte(CP_UTF8, 0, wargv[i], -1, utf8[i], n, NULL, NULL);
+      else utf8[i][0] = 0;
+    }
+    utf8[wargc] = NULL;
+    anv_argc = wargc;
+    anv_argv = utf8;
+    LocalFree(wargv);
+  }
+  /* output as on other systems: UTF-8, \n line ends, and ANSI colours in the console */
+  _setmode(_fileno(stdout), _O_BINARY);
+  _setmode(_fileno(stderr), _O_BINARY);
+  SetConsoleOutputCP(CP_UTF8);
+  SetConsoleCP(CP_UTF8);
+  for (int k = 0; k < 2; k++) {
+    HANDLE h = GetStdHandle(k ? STD_ERROR_HANDLE : STD_OUTPUT_HANDLE);
+    DWORD mode;
+    if (GetConsoleMode(h, &mode)) SetConsoleMode(h, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING);
+  }
+#endif
   anv_out.buf = anv_out_storage;
   anv_out.cap = sizeof anv_out_storage;
   anv_out.len = 0;
@@ -1198,16 +1349,20 @@ void anv_init(int argc, char **argv) {
   bool no_color = getenv("NO_COLOR") != NULL;
   anv_color_out = !no_color && (isatty(1) || anv_editor);
   anv_color_err = !no_color && (isatty(2) || anv_editor);
-  uint64_t seed = (uint64_t)anv_start.tv_nsec ^ ((uint64_t)anv_start.tv_sec << 20) ^ ((uint64_t)getpid() << 40);
+  uint64_t seed = (uint64_t)(anv_start * 1e9) ^ ((uint64_t)time(NULL) << 20) ^ ((uint64_t)getpid() << 40);
+#ifndef _WIN32
   int fd = open("/dev/urandom", O_RDONLY);
   if (fd >= 0) {
     if (read(fd, &seed, sizeof seed) < 0) {}
     close(fd);
   }
+#endif
   anv_seed_random((int64_t)seed);
   signal(SIGINT, on_signal);
   signal(SIGTERM, on_signal);
+#ifdef SIGPIPE
   signal(SIGPIPE, SIG_DFL);
+#endif
 }
 
 void anv_exit(int code) {
@@ -1240,28 +1395,47 @@ bool anv_parse_float(AnvText t, double *out) { return parse_float(t, out); }
 
 AnvText anv_shell(AnvText cmd, int line) {
   anv_out_flush();
+#ifdef _WIN32
+  FILE *f = _popen(anv_cstr(cmd), "rb");
+#else
   FILE *f = popen(anv_cstr(cmd), "r");
+#endif
   if (!f) anv_crash(line, "cannot run the command: %s", strerror(errno));
   AnvSB sb;
   anv_sb_init(&sb, 256);
   char buf[4096];
   size_t n;
   while ((n = fread(buf, 1, sizeof buf, f)) > 0) anv_sb_add(&sb, buf, (int64_t)n);
+#ifdef _WIN32
+  _pclose(f);
+#else
   pclose(f);
+#endif
   AnvText out = anv_sb_done(&sb);
   return anv_text_make(out.p, ANV_LEN(out), all_ascii(out.p, ANV_LEN(out)));
 }
 
 double anv_now(void) {
+#ifdef _WIN32
+  FILETIME ft;
+  GetSystemTimePreciseAsFileTime(&ft);
+  uint64_t t = ((uint64_t)ft.dwHighDateTime << 32) | ft.dwLowDateTime; /* 100 ns steps since 1601 */
+  return (double)(t - 116444736000000000ULL) / 1e7;
+#else
   struct timespec ts;
   clock_gettime(CLOCK_REALTIME, &ts);
   return (double)ts.tv_sec + (double)ts.tv_nsec / 1e9;
+#endif
 }
 
 AnvText anv_format_time(double t, AnvText fmt) {
   time_t secs = (time_t)t;
   struct tm tm;
+#ifdef _WIN32
+  localtime_s(&tm, &secs);
+#else
   localtime_r(&secs, &tm);
+#endif
   char buf[512];
   size_t n = strftime(buf, sizeof buf, anv_cstr(fmt), &tm);
   return anv_text_from_cstr(n ? buf : "");

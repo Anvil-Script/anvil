@@ -41,9 +41,10 @@ export class Updates {
   paint() {
     const b = this.host.button;
     const newer = this.info && this.info.newer;
+    const installed = this.info && !newer && this.info.installed;
     b.classList.toggle('update-ready', !!newer);
-    b.textContent = newer ? `Update to ${this.info.latest}` : `Anvil ${this.host.version}`;
-    b.dataset.tip = newer ? 'A new version of Anvil is available' : 'Check for updates';
+    b.textContent = newer ? `Update to ${this.info.latest}` : installed ? `Restart for ${installed}` : `Anvil ${this.host.version}`;
+    b.dataset.tip = newer ? 'A new version of Anvil is available' : installed ? `Anvil ${installed} is installed; restart Anvil IDE to use it` : 'Check for updates';
   }
 
   async open(fresh = true) {
@@ -68,6 +69,10 @@ export class Updates {
     if (info.error) {
       box.append(h('div.update-line', info.error));
       foot.append(h('div.grow'), h('button.btn', { onclick: close }, 'Close'), h('button.btn.btn-primary', { onclick: async () => this.show(await this.check(true), body, foot, close) }, 'Try again'));
+    } else if (!info.newer && info.installed) {
+      // installed by this session; the running copy is still the old one
+      box.append(h('div.update-title', `Anvil ${info.installed} is installed.`), h('div.update-line.dim', `Restart Anvil IDE to use it. This window still runs ${info.current}.`));
+      foot.append(this.autoToggle(), h('div.grow'), h('button.btn.btn-primary', { onclick: close }, 'Close'));
     } else if (!info.newer) {
       box.append(h('div.update-title', `Anvil ${info.current} is up to date.`), h('div.update-line.dim', `The newest release is ${info.latest}.`));
       foot.append(this.autoToggle(), h('div.grow'), h('button.btn.btn-primary', { onclick: close }, 'Close'));
@@ -101,6 +106,7 @@ export class Updates {
     const fill = bar.firstChild;
     const steps = { check: 'Checking the release…', verify: 'Checking the download…', unpack: 'Unpacking…', install: 'Installing…' };
     let finished = null;
+    const warnings = [];
     try {
       const res = await fetch('/api/update/install', { method: 'POST', headers: { 'x-anvil-token': this.host.token } });
       const reader = res.body.getReader();
@@ -121,6 +127,8 @@ export class Updates {
           } else if (steps[ev.step]) {
             label.textContent = steps[ev.step];
             fill.style.width = { check: '2%', verify: '82%', unpack: '88%', install: '94%' }[ev.step];
+          } else if (ev.step === 'warning') {
+            warnings.push(ev.message);
           } else if (ev.step === 'finished') {
             finished = ev;
           } else if (ev.step === 'error') {
@@ -130,7 +138,13 @@ export class Updates {
       }
       if (!finished) throw new Error('the update stopped before it finished');
       fill.style.width = '100%';
-      label.textContent = finished.updated ? `Anvil ${finished.version} is installed. Restart Anvil IDE to use it.` : 'Anvil is already up to date.';
+      // clean-up that failed after a successful update: worth knowing, not an error
+      for (const w of warnings) box.append(h('div.update-line.dim', `Note: ${w}`));
+      label.textContent = finished.restarting
+        ? `Installing Anvil ${finished.version}. Anvil IDE will close and open again.`
+        : finished.updated
+          ? `Anvil ${finished.version} is installed. Restart Anvil IDE to use it.`
+          : 'Anvil is already up to date.';
       this.info = null;
       this.check(true);
       foot.replaceChildren(h('div.grow'), h('button.btn.btn-primary', { onclick: close }, 'Done'));

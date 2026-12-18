@@ -13,7 +13,8 @@ import { join, resolve, dirname, basename, extname, sep } from 'node:path';
 import { homedir } from 'node:os';
 import { compile, VERSION } from './compiler.js';
 import { buildC, compilerInfo, ROOT } from './build.js';
-import { loadProgram } from './modules.js';
+import { loadProgram, readSource } from './modules.js';
+import { appDir, openUrl } from './platform.js';
 
 const EDITOR_DIR = join(ROOT, 'editor');
 
@@ -47,7 +48,7 @@ const MIME = {
 };
 const OUTPUT_LIMIT = 8 * 1024 * 1024;
 
-const configDir = () => join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'anvil');
+const configDir = () => appDir('config');
 
 function readRecent() {
   try {
@@ -83,7 +84,7 @@ function examples() {
 
 function anvilPath(p, base) {
   if (typeof p !== 'string' || !p.trim()) throw Object.assign(new Error('no file name given'), { status: 400 });
-  let full = resolve(base || process.cwd(), p.trim().replace(/^~(?=$|\/)/, homedir()));
+  let full = resolve(base || process.cwd(), p.trim().replace(/^~(?=$|[\\/])/, homedir()));
   if (extname(full) === '') full += '.anvil';
   if (extname(full) !== '.anvil') throw Object.assign(new Error('only .anvil files can be opened'), { status: 400 });
   return full;
@@ -96,6 +97,11 @@ function plainDiagnostics(list) {
 export async function startEditor({ file = null, open = true, port = 7878 } = {}) {
   const token = randomBytes(24).toString('hex');
   const runs = new Map();
+  // ANVIL_EXIT_WHEN_CLOSED (set by the desktop launchers): stop when the last window closes
+  const exitWhenClosed = !!process.env.ANVIL_EXIT_WHEN_CLOSED;
+  let windows = 0;
+  let seenWindow = false;
+  let stopServer = () => process.exit(0);
   let updateCache = null; // the last check for a new release
   let current = file ? anvilPath(file) : null;
   let listenPort = port;
@@ -150,6 +156,7 @@ export async function startEditor({ file = null, open = true, port = 7878 } = {}
       home: homedir(),
       compiler: info.cc ? `${info.cc} ${(info.version.match(/\d+\.\d+(\.\d+)?/) || [''])[0]}`.trim() : null,
       gc: info.gc,
+      exitWhenClosed: exitWhenClosed,
     };
     const script = `<script>window.ANVIL_CONFIG = ${JSON.stringify(config).replace(/</g, '\\u003c')};</script>`;
     return html.replace('<!--ANVIL_CONFIG-->', script);
@@ -176,6 +183,7 @@ export async function startEditor({ file = null, open = true, port = 7878 } = {}
       cwd: path ? dirname(path) : process.cwd(),
       env: { ...process.env, ANVIL_EDITOR: '1', TERM: 'xterm-256color', COLUMNS: '100', LINES: '40', NO_COLOR: '' },
       stdio: ['pipe', 'pipe', 'pipe'],
+      windowsHide: true,
     });
     const run = { id, child, events: [], listeners: new Set(), done: false, started: Date.now(), bytes: 0 };
     runs.set(id, run);
@@ -230,7 +238,8 @@ export async function startEditor({ file = null, open = true, port = 7878 } = {}
   };
 
   const api = async (req, res, url) => {
-    const given = Buffer.from(String(req.headers['x-anvil-token'] || ''));
+    // EventSource cannot send headers, so /api/alive passes the token in the URL
+    const given = Buffer.from(String(req.headers['x-anvil-token'] || url.searchParams.get('token') || ''));
     const expected = Buffer.from(token);
     if (given.length !== expected.length || !timingSafeEqual(given, expected)) return send(res, 403, { error: 'Missing or wrong token' });
     const route = `${req.method} ${url.pathname}`;
@@ -268,8 +277,22 @@ export async function startEditor({ file = null, open = true, port = 7878 } = {}
       return send(res, 405, { error: 'Method not allowed' });
     }
     switch (route) {
+      case 'GET /api/alive': {
+        // open while a window shows this editor; see exitWhenClosed
+        res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.write(': open\n\n');
+        windows++;
+        seenWindow = true;
+        const ping = setInterval(() => res.write(': ping\n\n'), 15000);
+        req.on('close', () => {
+          clearInterval(ping);
+          windows--;
+          if (exitWhenClosed && windows === 0) setTimeout(() => windows === 0 && stopServer(), 5000);
+        });
+        return;
+      }
       case 'GET /api/state': {
-        const source = current && existsSync(current) ? readFileSync(current, 'utf8') : null;
+        const source = current && existsSync(current) ? readSource(current) : null;
         return send(res, 200, { file: current, source, recent: readRecent(), examples: examples() });
       }
       case 'POST /api/open': {
@@ -278,7 +301,7 @@ export async function startEditor({ file = null, open = true, port = 7878 } = {}
         if (!existsSync(path)) return send(res, 404, { error: `no such file: ${path}` });
         current = path;
         remember(path);
-        return send(res, 200, { path, source: readFileSync(path, 'utf8') });
+        return send(res, 200, { path, source: readSource(path) });
       }
       case 'POST /api/save': {
         const body = await readBody(req);
@@ -294,7 +317,7 @@ export async function startEditor({ file = null, open = true, port = 7878 } = {}
         const name = url.searchParams.get('name') || '';
         const full = join(EXAMPLES_DIR, basename(name) + '.anvil');
         if (!existsSync(full)) return send(res, 404, { error: 'no such example' });
-        return send(res, 200, { name, source: readFileSync(full, 'utf8') });
+        return send(res, 200, { name, source: readSource(full) });
       }
       case 'GET /api/browse': {
         const dir = resolve(url.searchParams.get('dir') || (current ? dirname(current) : process.cwd()));
@@ -411,16 +434,16 @@ export async function startEditor({ file = null, open = true, port = 7878 } = {}
   console.log(current ? `Editing ${current}` : 'No file open; use Open or pick an example.');
   console.log('Press Ctrl+C to stop.');
   if (open) {
-    const opener = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'start' : 'xdg-open';
-    const child = spawn(opener, [url], { stdio: 'ignore', detached: true });
-    child.on('error', () => console.log(`Open ${url} in your browser.`));
-    child.unref();
+    if (!openUrl(url)) console.log(`Open ${url} in your browser.`);
   }
   const stop = () => {
     for (const run of runs.values()) if (!run.done) run.child.kill('SIGKILL');
     server.close();
     process.exit(0);
   };
+  stopServer = stop;
+  // a window that never connects (a browser that failed to open) should not leave the server running
+  if (exitWhenClosed) setTimeout(() => !seenWindow && stop(), 120_000).unref();
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
   return { server, url, token, port: listenPort };

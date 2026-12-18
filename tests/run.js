@@ -7,7 +7,7 @@
 
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { spawn } from 'node:child_process';
-import { join, dirname } from 'node:path';
+import { join, dirname, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compile } from '../src/compiler.js';
 import { parse } from '../src/parser.js';
@@ -68,7 +68,7 @@ function bad(name, why) {
 }
 
 async function programTest(file) {
-  const name = 'programs/' + file.split('/').pop();
+  const name = 'programs/' + basename(file);
   const src = readFileSync(file, 'utf8');
   const r = compile(src, { file: name });
   if (!r.ok) return bad(name, 'did not compile:\n' + r.diagnostics.map((d) => '  ' + d.message).join('\n'));
@@ -94,7 +94,7 @@ async function programTest(file) {
 }
 
 function errorTest(file) {
-  const name = 'errors/' + file.split('/').pop();
+  const name = 'errors/' + basename(file);
   const src = readFileSync(file, 'utf8');
   const r = compile(src, { file: name, emitC: false });
   if (r.ok) return bad(name, 'compiled, but should have failed');
@@ -107,7 +107,7 @@ function errorTest(file) {
 }
 
 async function crashTest(file) {
-  const name = 'crashes/' + file.split('/').pop();
+  const name = 'crashes/' + basename(file);
   const src = readFileSync(file, 'utf8');
   const r = compile(src, { file: name });
   if (!r.ok) return bad(name, 'did not compile:\n' + r.diagnostics.map((d) => '  ' + d.message).join('\n'));
