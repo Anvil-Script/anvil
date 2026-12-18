@@ -143,4 +143,7 @@ jobs:
           sha256sum * > SHA256SUMS && cat SHA256SUMS
           cd ..
           awk -v v="$v" '$0 == "## " v {on=1; next} /^## / && on {exit} on' CHANGELOG.md > notes.md
-          gh release create "$GITHUB_REF_NAME" --title "Anvil $v" --notes-file notes.md dist/*
+          # a pre-release tag (v1.0.0-rc.1) is published as a pre-release, which the
+          # website's download links and the updater skip
+          case "$v" in *-*) pre=--prerelease ;; *) pre= ;; esac
+          gh release create "$GITHUB_REF_NAME" --title "Anvil $v" --notes-file notes.md $pre dist/*

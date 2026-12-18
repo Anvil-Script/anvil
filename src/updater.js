@@ -29,10 +29,17 @@ const API = () => process.env.ANVIL_UPDATE_API || `https://api.github.com/repos/
 /** the release file each kind of install updates from */
 export const ASSETS = {
   release: 'anvil-linux-x86_64.tar.gz',
+  'release-lang': 'anvil-lang.tar.gz',
   'macos-app': 'anvil-macos-universal.zip',
   'windows-installer': 'anvil-windows-x86_64-setup.exe',
 };
 export const ASSET = ASSETS.release;
+
+/** the full download has Anvil IDE (editor/); the language-only one does not */
+const hasIDE = (dir) => existsSync(join(dir, 'editor', 'index.html'));
+
+/** a version installed by this process, which takes effect when Anvil restarts */
+let installedVersion = null;
 
 export const anvilHome = () => process.env.ANVIL_HOME || appDir('data');
 
@@ -60,12 +67,32 @@ export function installKind() {
   return 'manual';
 }
 
-/** compares dotted versions: 1 if a is newer, -1 if older, 0 if equal */
+/**
+ * Compares versions the way semantic versioning does: 1 if a is newer, -1 if
+ * older, 0 if equal. A pre-release comes before its release (1.0.0-rc.1 < 1.0.0).
+ */
 export function compareVersions(a, b) {
-  const pa = String(a).replace(/^v/, '').split(/[.-]/).map((x) => Number.parseInt(x, 10) || 0);
-  const pb = String(b).replace(/^v/, '').split(/[.-]/).map((x) => Number.parseInt(x, 10) || 0);
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-    if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0) ? 1 : -1;
+  const parse = (v) => {
+    const [core, pre] = String(v).replace(/^v/, '').split('+')[0].split(/-(.*)/s);
+    return { core: core.split('.').map((x) => Number.parseInt(x, 10) || 0), pre: pre ? pre.split('.') : [] };
+  };
+  const x = parse(a);
+  const y = parse(b);
+  for (let i = 0; i < Math.max(x.core.length, y.core.length, 3); i++) {
+    const d = (x.core[i] || 0) - (y.core[i] || 0);
+    if (d) return d > 0 ? 1 : -1;
+  }
+  if (!x.pre.length || !y.pre.length) return x.pre.length === y.pre.length ? 0 : x.pre.length ? -1 : 1;
+  for (let i = 0; i < Math.max(x.pre.length, y.pre.length); i++) {
+    const p = x.pre[i];
+    const q = y.pre[i];
+    if (p === undefined) return -1;
+    if (q === undefined) return 1;
+    const pn = /^\d+$/.test(p);
+    const qn = /^\d+$/.test(q);
+    if (pn && qn && Number(p) !== Number(q)) return Number(p) > Number(q) ? 1 : -1;
+    if (pn !== qn) return pn ? -1 : 1;
+    if (p !== q) return p > q ? 1 : -1;
   }
   return 0;
 }
@@ -84,8 +111,9 @@ export async function checkForUpdate() {
   const assets = Object.fromEntries((release.assets || []).map((a) => [a.name, a.browser_download_url]));
   return {
     current: VERSION,
+    installed: installedVersion,
     latest,
-    newer: compareVersions(latest, VERSION) > 0,
+    newer: compareVersions(latest, installedVersion || VERSION) > 0,
     notes: String(release.body || '').slice(0, 8000),
     url: release.html_url,
     kind: installKind(),
@@ -145,19 +173,37 @@ export async function upgrade({ onProgress = () => {} } = {}) {
   if (kind === 'manual') throw Object.assign(new Error('This copy of Anvil was not installed from a release, so it cannot update itself. Download the latest release from https://anvil-script.github.io/anvil/.'), { code: 'MANUAL' });
   onProgress({ step: 'check' });
   const info = await checkForUpdate();
-  if (!info.newer) return { updated: false, version: info.current };
-  const data = await fetchVerified(info, ASSETS[kind], onProgress);
-  if (kind === 'windows-installer') return runWindowsInstaller(info, data, onProgress);
-  if (kind === 'macos-app') return replaceMacApp(info, data, onProgress);
-  return installLinuxRelease(info, data, onProgress);
+  if (!info.newer) return { updated: false, version: info.installed || info.current };
+  const asset = kind === 'release' && !hasIDE(ROOT) ? ASSETS['release-lang'] : ASSETS[kind];
+  const data = await fetchVerified(info, asset, onProgress);
+  const warnings = [];
+  const result =
+    kind === 'windows-installer'
+      ? await runWindowsInstaller(info, data, onProgress)
+      : kind === 'macos-app'
+        ? await replaceMacApp(info, data, onProgress, warnings)
+        : await installLinuxRelease(info, data, onProgress, asset, warnings);
+  installedVersion = info.latest;
+  for (const message of warnings) onProgress({ step: 'warning', message });
+  onProgress({ step: 'done', version: info.latest, restarting: !!result.restarting });
+  return { ...result, warnings };
 }
 
-async function installLinuxRelease(info, data, onProgress) {
+/** removes a folder; after a successful update a failure here is only a warning */
+function tidy(path, warnings) {
+  try {
+    rmSync(path, { recursive: true, force: true });
+  } catch (error) {
+    warnings.push(`could not remove ${path}: ${error.message}`);
+  }
+}
+
+async function installLinuxRelease(info, data, onProgress, asset, warnings) {
   const home = anvilHome();
   const work = join(home, 'tmp', `update-${process.pid}-${Date.now()}`);
   mkdirSync(work, { recursive: true });
   try {
-    const tar = join(work, ASSETS.release);
+    const tar = join(work, asset);
     writeFileSync(tar, data);
     onProgress({ step: 'unpack' });
     const unpacked = join(work, 'unpacked');
@@ -167,7 +213,9 @@ async function installLinuxRelease(info, data, onProgress) {
     const top = readdirSync(unpacked).filter((n) => statSync(join(unpacked, n)).isDirectory());
     if (top.length !== 1 || !existsSync(join(unpacked, top[0], 'install.sh'))) throw new Error('the release archive does not have the expected layout');
     sameVersion(info, packedVersion(join(unpacked, top[0])));
-    const target = join(home, 'versions', info.latest);
+    // the same folder name install.sh uses: <version>, or <version>-lang without Anvil IDE
+    const folder = hasIDE(join(unpacked, top[0])) ? info.latest : `${info.latest}-lang`;
+    const target = join(home, 'versions', folder);
     rmSync(target, { recursive: true, force: true });
     mkdirSync(dirname(target), { recursive: true });
     renameSync(join(unpacked, top[0]), target);
@@ -175,15 +223,14 @@ async function installLinuxRelease(info, data, onProgress) {
     onProgress({ step: 'install' });
     const inst = spawnSync('sh', [join(target, 'install.sh')], { encoding: 'utf8', env: { ...process.env, ANVIL_HOME: home } });
     if (inst.status !== 0) throw new Error(`install.sh failed:\n${(inst.stderr || inst.stdout).slice(-2000)}`);
-    pruneVersions(home, info.latest);
-    onProgress({ step: 'done', version: info.latest });
+    pruneVersions(home, folder, warnings);
     return { updated: true, version: info.latest };
   } finally {
-    rmSync(work, { recursive: true, force: true });
+    tidy(work, warnings);
   }
 }
 
-async function replaceMacApp(info, data, onProgress) {
+async function replaceMacApp(info, data, onProgress, warnings) {
   const app = macApp();
   const folder = dirname(app);
   try {
@@ -216,11 +263,10 @@ async function replaceMacApp(info, data, onProgress) {
       renameSync(old, app);
       throw error;
     }
-    onProgress({ step: 'done', version: info.latest });
     return { updated: true, version: info.latest };
   } finally {
     // the running app keeps its open files after this
-    rmSync(work, { recursive: true, force: true });
+    tidy(work, warnings);
   }
 }
 
@@ -232,19 +278,37 @@ async function runWindowsInstaller(info, data, onProgress) {
   const child = spawn(setup, ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CLOSEAPPLICATIONS', '/RELAUNCH=1'], { detached: true, stdio: 'ignore', windowsHide: true });
   child.on('error', () => {});
   child.unref();
-  onProgress({ step: 'done', version: info.latest, restarting: true });
   return { updated: true, version: info.latest, restarting: true };
 }
 
-/** keeps the new version and the one before it; the one in use stays too */
-function pruneVersions(home, keep) {
-  const dir = join(home, 'versions');
-  const inUse = realRoot();
-  const all = readdirSync(dir).sort((a, b) => compareVersions(b, a));
-  const keepSet = new Set([keep, ...all.filter((v) => v !== keep).slice(0, 1)]);
-  for (const v of all) {
-    const full = join(dir, v);
-    if (keepSet.has(v) || full === inUse) continue;
-    rmSync(full, { recursive: true, force: true });
+/**
+ * Keeps the new version, the newest one before it and the one running now,
+ * and removes older versions of the same download (full or language-only).
+ * Paths are compared after resolving links (/home may be a link, as on Fedora
+ * Silverblue). Anything that can't be removed is reported as a warning.
+ */
+function pruneVersions(home, keep, warnings) {
+  let dir;
+  try {
+    dir = realpathSync(join(home, 'versions'));
+  } catch {
+    return;
+  }
+  const lang = keep.endsWith('-lang');
+  const versionOf = (folder) => folder.replace(/-lang$/, '');
+  const same = readdirSync(dir).filter((f) => f.endsWith('-lang') === lang);
+  const ordered = same.sort((a, b) => compareVersions(versionOf(b), versionOf(a)));
+  const keepSet = new Set([keep, ...ordered.filter((f) => f !== keep).slice(0, 1)]);
+  const running = realRoot();
+  for (const folder of ordered) {
+    const full = join(dir, folder);
+    let real = full;
+    try {
+      real = realpathSync(full);
+    } catch {
+      // gone already
+    }
+    if (keepSet.has(folder) || real === running) continue;
+    tidy(full, warnings);
   }
 }

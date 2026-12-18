@@ -1,18 +1,30 @@
 #!/bin/sh
-# Builds bin/anvil-app, the native Anvil IDE window (needs gcc, gtk4 and
-# webkitgtk-6.0 with their development files), and adds Anvil IDE to the app
-# launcher for the current user. Without GTK it falls back to opening the IDE
-# in the browser. ANVIL_ROOT sets the path the launcher uses (install.sh points
-# it at ~/.local/share/anvil/current so updates need no new launcher).
+# Builds bin/anvil-app, the native Anvil IDE window (needs a C compiler, and
+# gtk4 and webkitgtk-6.0 with their development files), and adds Anvil IDE to
+# the app launcher for the current user. When the window can't be built, the
+# launcher opens the IDE in the browser instead. ANVIL_ROOT sets the path the
+# launcher uses (install.sh points it at ~/.local/share/anvil/current, so
+# updates need no new launcher).
 set -e
 real=$(cd "$(dirname "$0")/.." && pwd -P)
 root="${ANVIL_ROOT:-$real}"
-if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists gtk4 webkitgtk-6.0; then
-  gcc -O2 -Wall "$real/desktop/anvil-app.c" -o "$real/bin/anvil-app" $(pkg-config --cflags --libs gtk4 webkitgtk-6.0)
-  exec_line="$root/bin/anvil-app %f"
-  echo "built $real/bin/anvil-app"
+exec_line="$root/bin/anvil-desktop %f"
+
+cc=""
+for candidate in "${CC:-}" cc gcc clang; do
+  if [ -n "$candidate" ] && command -v "$candidate" >/dev/null 2>&1; then cc=$candidate; break; fi
+done
+if [ -z "$cc" ]; then
+  echo "No C compiler found, so Anvil IDE will open in your browser."
+elif command -v pkg-config >/dev/null 2>&1 && pkg-config --exists gtk4 webkitgtk-6.0; then
+  # shellcheck disable=SC2046
+  if "$cc" -O2 -Wall "$real/desktop/anvil-app.c" -o "$real/bin/anvil-app" $(pkg-config --cflags --libs gtk4 webkitgtk-6.0); then
+    exec_line="$root/bin/anvil-app %f"
+    echo "built $real/bin/anvil-app"
+  else
+    echo "The Anvil IDE window could not be built, so Anvil IDE will open in your browser."
+  fi
 else
-  exec_line="$root/bin/anvil-desktop %f"
   echo "GTK 4 or WebKitGTK 6.0 development files were not found, so Anvil IDE will open in your browser."
   echo "For the desktop app, install them (webkitgtk-6.0 on Arch, libwebkitgtk-6.0-dev on Debian/Ubuntu) and run desktop/build.sh."
 fi

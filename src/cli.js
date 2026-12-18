@@ -411,13 +411,14 @@ async function upgradeCommand(args) {
             shown = pct;
             process.stdout.write(`\r    Download ${pct}%`);
           }
-        } else if (p.step !== 'check' && p.step !== 'done') {
+        } else if (p.step !== 'check' && p.step !== 'done' && p.step !== 'warning') {
           if (shown >= 0) process.stdout.write('\n');
           shown = 1000;
           console.log(`    ${{ verify: 'Checking the download', unpack: 'Unpacking', install: 'Installing' }[p.step] || p.step}`);
         }
       },
     });
+    for (const w of result.warnings || []) console.log(`${paint('1;33', 'warning')}: ${w}`);
     if (result.restarting) console.log(`${paint('1;32', '  Installing')} Anvil ${result.version}. The installer closes Anvil IDE if it is open and opens it again.`);
     else if (result.updated) console.log(`${paint('1;32', '    Updated')} to Anvil ${result.version}. Restart Anvil IDE if it is open.`);
     else console.log(`Anvil ${result.version} is the newest release.`);

@@ -1,8 +1,7 @@
 #!/bin/sh
-# Opens the Anvil editor in the browser; reuses the running one if there is one.
-# (bin/anvil-app is the native window; this is the fallback without GTK.)
+# Opens Anvil IDE in the browser; bin/anvil-app is the native window, and this
+# is the fallback without GTK. Each launch starts its own server, which stops
+# by itself a few seconds after its last browser tab closes, so a restart after
+# an update always runs the new version.
 here=$(dirname "$(readlink -f "$0")")
-if curl -s -o /dev/null --max-time 1 http://127.0.0.1:7878/; then
-  exec xdg-open http://127.0.0.1:7878/
-fi
-cd "$HOME" && exec node "$here/anvil" edit "$@"
+cd "$HOME" && ANVIL_EXIT_WHEN_CLOSED=1 exec node "$here/anvil" edit "$@"
