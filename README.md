@@ -44,8 +44,13 @@ Requirements:
 git clone <this repository> anvil
 cd anvil
 npm install
-ln -s "$PWD/bin/anvil" ~/.local/bin/anvil
+./install.sh          # links bin/anvil into ~/.local/bin
 ```
+
+`npm install` is needed only for the editor's agents.
+`scripts/package-language.sh` builds a separate download of the language
+alone, which needs nothing but Node.js and a C compiler. It leaves out the
+graph editor, the desktop app and the agents.
 
 ## Use
 

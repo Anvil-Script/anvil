@@ -378,6 +378,11 @@ function version() {
 }
 
 async function editCommand(args) {
+  if (!existsSync(join(ROOT, 'editor', 'index.html'))) {
+    console.error('The Anvil editor is not part of this download. Get the full Anvil repository for `anvil edit`;');
+    console.error('every other command works without it. See docs/editors.md for VS Code, Neovim and others.');
+    process.exit(1);
+  }
   const { startEditor } = await import('./server.js');
   const flags = parseFlags(args);
   await startEditor({ file: flags.rest[0] ? resolve(flags.rest[0]) : null, open: !process.env.ANVIL_NO_OPEN });

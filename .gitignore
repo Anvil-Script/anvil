@@ -3,3 +3,4 @@ node_modules/
 /tests/ui/node_modules/
 /editors/vscode/dist/
 /bin/anvil-app
+/build/
