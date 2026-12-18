@@ -120,6 +120,15 @@ __attribute__((noreturn, cold)) void anv_crash_check(int line, const char *cond,
 
 /* ---- numbers ------------------------------------------------------------ */
 
+/* `--unchecked` builds (ANV_UNCHECKED) skip the checks below that guard
+   division by zero, none values and math domains; list bounds are skipped
+   in the generated code. A failing check then behaves as it would in C. */
+#ifdef ANV_UNCHECKED
+#define ANV_CHECK(cond) 0
+#else
+#define ANV_CHECK(cond) ANV_UNLIKELY(cond)
+#endif
+
 #ifndef ANV_FAST
 static inline int64_t anv_add(int64_t a, int64_t b, int line) {
   int64_t r;
@@ -149,14 +158,14 @@ static inline int64_t anv_neg(int64_t a, int line) { (void)line; return (int64_t
 
 /* floor division and remainder, the way Python does them (-7 // 2 == -4, -7 % 3 == 2) */
 static inline int64_t anv_idiv(int64_t a, int64_t b, int line) {
-  if (ANV_UNLIKELY(b == 0)) anv_crash(line, "division by zero");
+  if (ANV_CHECK(b == 0)) anv_crash(line, "division by zero");
   if (ANV_UNLIKELY(b == -1)) return anv_neg(a, line);
   int64_t q = a / b;
   if ((a % b != 0) && ((a < 0) != (b < 0))) q--;
   return q;
 }
 static inline int64_t anv_mod(int64_t a, int64_t b, int line) {
-  if (ANV_UNLIKELY(b == 0)) anv_crash(line, "modulo by zero");
+  if (ANV_CHECK(b == 0)) anv_crash(line, "modulo by zero");
   if (ANV_UNLIKELY(b == -1)) return 0;
   int64_t r = a % b;
   if (r != 0 && ((r < 0) != (b < 0))) r += b;
@@ -165,15 +174,15 @@ static inline int64_t anv_mod(int64_t a, int64_t b, int line) {
 int64_t anv_ipow(int64_t base, int64_t exp, int line);
 
 static inline double anv_fdiv(double a, double b, int line) {
-  if (ANV_UNLIKELY(b == 0.0)) anv_crash(line, "division by zero");
+  if (ANV_CHECK(b == 0.0)) anv_crash(line, "division by zero");
   return a / b;
 }
 static inline double anv_ffloordiv(double a, double b, int line) {
-  if (ANV_UNLIKELY(b == 0.0)) anv_crash(line, "division by zero");
+  if (ANV_CHECK(b == 0.0)) anv_crash(line, "division by zero");
   return floor(a / b);
 }
 static inline double anv_fmod(double a, double b, int line) {
-  if (ANV_UNLIKELY(b == 0.0)) anv_crash(line, "modulo by zero");
+  if (ANV_CHECK(b == 0.0)) anv_crash(line, "modulo by zero");
   double r = fmod(a, b);
   if (r != 0 && ((r < 0) != (b < 0))) r += b;
   return r;
@@ -182,7 +191,7 @@ int64_t anv_float_to_int(double v, int line, const char *what);
 double anv_round_digits(double v, int64_t digits);
 
 /* a value that may be none: report an error instead of crashing */
-#define ANV_NN(e, line, what) ({ __typeof__(e) _anv_nn = (e); if (ANV_UNLIKELY(!_anv_nn)) anv_crash_nothing((line), (what)); _anv_nn; })
+#define ANV_NN(e, line, what) ({ __typeof__(e) _anv_nn = (e); if (ANV_CHECK(!_anv_nn)) anv_crash_nothing((line), (what)); _anv_nn; })
 
 static inline int64_t anv_min_i(int64_t a, int64_t b) { return b < a ? b : a; }
 static inline int64_t anv_max_i(int64_t a, int64_t b) { return b > a ? b : a; }
@@ -190,11 +199,11 @@ static inline double anv_min_f(double a, double b) { return b < a ? b : a; }
 static inline double anv_max_f(double a, double b) { return b > a ? b : a; }
 static inline int64_t anv_abs_i(int64_t a, int line) { return a < 0 ? anv_neg(a, line) : a; }
 static inline double anv_sqrt(double x, int line) {
-  if (ANV_UNLIKELY(x < 0)) anv_crash(line, "square root of a negative number");
+  if (ANV_CHECK(x < 0)) anv_crash(line, "square root of a negative number");
   return sqrt(x);
 }
 static inline double anv_log(double x, double (*fn)(double), int line) {
-  if (ANV_UNLIKELY(x <= 0)) anv_crash(line, "logarithm of zero or a negative number");
+  if (ANV_CHECK(x <= 0)) anv_crash(line, "logarithm of zero or a negative number");
   return fn(x);
 }
 

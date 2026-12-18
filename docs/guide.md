@@ -52,7 +52,8 @@ print(3 as float, 3.9 as int, round(2.5), "42" as int)
 
 `/` always gives a `float`. `//` and `%` round toward negative infinity.
 An `int` that overflows is a runtime error. `anvil build --release`
-removes the overflow checks for speed.
+removes the overflow checks for speed. `--unchecked` also removes the bounds,
+`none` and division checks; use it only for code you have tested.
 
 ## Strings
 

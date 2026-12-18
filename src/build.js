@@ -52,6 +52,7 @@ function flags(opts) {
   // generated code never type-puns, so the optimizer may assume strict aliasing
   const f = ['-std=gnu11', '-w', '-fno-math-errno'];
   if (opts.fast) f.push('-O3', '-march=native', '-DANV_FAST');
+  if (opts.unchecked) f.push('-DANV_UNCHECKED');
   else if (opts.debug) f.push('-O0', '-g');
   else f.push('-O2');
   if (!hasGC()) f.push('-DANVIL_NO_GC');
@@ -62,7 +63,7 @@ function runtimeObject(opts) {
   const { cc, version } = findCompiler();
   const src = readFileSync(join(RUNTIME_DIR, 'anvil.c'), 'utf8');
   const header = readFileSync(join(RUNTIME_DIR, 'anvil.h'), 'utf8');
-  const f = [...flags({ ...opts, fast: false, debug: opts.debug }), '-fno-strict-aliasing'];
+  const f = [...flags({ ...opts, fast: false, unchecked: false, debug: opts.debug }), '-fno-strict-aliasing'];
   const key = hash(VERSION, src, header, cc, version, f.join(' '));
   const dir = join(cacheDir(), 'runtime');
   mkdirSync(dir, { recursive: true });

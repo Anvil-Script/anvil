@@ -21,16 +21,16 @@ The full language is described in [docs/guide.md](docs/guide.md). Website: https
 
 ## Speed
 
-These benchmarks were run on an Intel i5-8265U; [bench/results.md](bench/results.md) has the details.
+These benchmarks were run on an Intel i5-8265U; [bench/results.md](bench/results.md) has all of them.
 
-| Program | Anvil | C (gcc -O2) | Rust | Python 3 |
-|---|---:|---:|---:|---:|
-| mandelbrot | 42 ms | 41 ms | 42 ms | 4626 ms |
-| sieve | 17 ms | 12 ms | 13 ms | 1038 ms |
-| fib | 10 ms | 5 ms | 8 ms | 309 ms |
+| Program | Anvil | Anvil (checked) | C / C++ | Rust | Python 3 |
+|---|---:|---:|---:|---:|---:|
+| log analysis | 205 ms | 202 ms | 241 ms | 263 ms | 1181 ms |
+| physics simulation | 18 ms | 39 ms | 21 ms | 17 ms | 2408 ms |
+| mandelbrot | 40 ms | 45 ms | 41 ms | 42 ms | 5157 ms |
 
-These timings keep every safety check on: list bounds, integer overflow and
-division by zero. `--release` removes the overflow checks.
+- `Anvil` is built with `--unchecked`, without safety checks, like the C programs.
+- `Anvil (checked)` is the default build, which keeps the bounds, overflow, `none` and division checks.
 
 ## Install
 
@@ -57,7 +57,7 @@ IDE (Anvil IDE), its desktop app and its agents.
 | Command | What it does |
 |---|---|
 | `anvil run file.anvil` | compile and run |
-| `anvil build file.anvil [--release]` | write a standalone program |
+| `anvil build file.anvil [--release \| --unchecked]` | write a standalone program; `--unchecked` also removes the safety checks |
 | `anvil check file.anvil` | report mistakes without running |
 | `anvil test file.anvil` | run the `test` blocks |
 | `anvil fmt file.anvil` | format the code |

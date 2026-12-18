@@ -267,7 +267,7 @@ class Gen {
       case 'unwrap_opt': {
         const o = this.fresh('_o');
         const msg = cString(`expected \`${show(e.t)}\`, found \`none\``).c;
-        return `({ ${this.ctype(e.e.t)} ${o} = ${this.expr(e.e)}; if (ANV_UNLIKELY(!${o}.has)) anv_crash(${e.line || 0}, "%s", ${msg}); ${o}.v; })`;
+        return `({ ${this.ctype(e.e.t)} ${o} = ${this.expr(e.e)}; if (ANV_CHECK(!${o}.has)) anv_crash(${e.line || 0}, "%s", ${msg}); ${o}.v; })`;
       }
       case 'coalesce': {
         const at = prune(e.a.t);
@@ -1258,8 +1258,13 @@ static __attribute__((unused, noinline)) int64_t ${L}_idx_slow(${L} *l, int64_t 
   return j;
 }
 static inline __attribute__((unused)) int64_t ${L}_idx(${L} *l, int64_t i, int line) {
+#ifdef ANV_UNCHECKED
+  (void)line;
+  return i >= 0 ? i : i + l->len;  /* --unchecked: no bounds check */
+#else
   if (ANV_LIKELY((uint64_t)i < (uint64_t)l->len)) return i;
   return ${L}_idx_slow(l, i, line);
+#endif
 }
 static inline __attribute__((unused)) ${E} ${L}_get(${L} *l, int64_t i, int line) { return l->items[${L}_idx(l, i, line)]; }
 static inline __attribute__((unused)) void ${L}_set(${L} *l, int64_t i, ${E} v, int line) { l->items[${L}_idx(l, i, line)] = v; }

@@ -2,15 +2,15 @@
 
 Best of 3 runs on this machine (Intel(R) Core(TM) i5-8265U CPU @ 1.60GHz). Every language printed the same answer.
 
-| Program | Anvil | Anvil --release | C / C++ (-O2) | Rust (-O) | Python 3 | Anvil vs Python |
+| Program | Anvil | Anvil (checked) | C / C++ (-O2) | Rust (-O) | Python 3 | Anvil vs Python |
 |---|---:|---:|---:|---:|---:|---:|
-| collatz | 87 ms | 60 ms | 48 ms | 39 ms | 6481 ms | 75× faster |
-| fib | 11 ms | 4 ms | 5 ms | 11 ms | 348 ms | 32× faster |
-| logs | 187 ms | 188 ms | 287 ms | 298 ms | 1535 ms | 8× faster |
-| mandelbrot | 45 ms | 43 ms | 46 ms | 49 ms | 5750 ms | 126× faster |
-| nbody | 48 ms | 26 ms | 23 ms | 19 ms | 2028 ms | 42× faster |
-| orders | 28 ms | 28 ms | 18 ms | 15 ms | 479 ms | 17× faster |
-| sieve | 17 ms | 12 ms | 12 ms | 12 ms | 1070 ms | 62× faster |
-| words | 185 ms | 182 ms | 109 ms | 174 ms | 1615 ms | 9× faster |
+| collatz | 55 ms | 76 ms | 45 ms | 37 ms | 6035 ms | 109× faster |
+| fib | 4 ms | 16 ms | 6 ms | 8 ms | 341 ms | 86× faster |
+| logs | 205 ms | 202 ms | 241 ms | 263 ms | 1181 ms | 6× faster |
+| mandelbrot | 40 ms | 45 ms | 41 ms | 42 ms | 5157 ms | 130× faster |
+| nbody | 18 ms | 39 ms | 21 ms | 17 ms | 2408 ms | 131× faster |
+| orders | 27 ms | 29 ms | 17 ms | 16 ms | 599 ms | 22× faster |
+| sieve | 13 ms | 35 ms | 12 ms | 12 ms | 1280 ms | 96× faster |
+| words | 226 ms | 216 ms | 107 ms | 177 ms | 1451 ms | 6× faster |
 
-`Anvil` keeps every safety check on (list bounds, whole-number overflow, division by zero). `Anvil --release` drops the overflow checks and tunes for this CPU; bounds checks stay.
+`Anvil` is built with `--unchecked`: no bounds, overflow, none or division checks, like the C and C++ programs (Rust keeps its bounds checks), and tuned for this CPU with -O3 -march=native. `Anvil (checked)` is the default build, with every safety check on.

@@ -41,8 +41,9 @@ for (const name of names) {
   const src = readFileSync(join(here, 'anvil', name + '.anvil'), 'utf8');
   const result = compile(src, { file: name + '.anvil' });
   if (!result.ok) throw new Error(`${name}.anvil doesn't compile: ${result.diagnostics.map((d) => d.message).join('; ')}`);
-  variants.push({ lang: 'Anvil', cmd: buildC(result.c).path, args: [] });
-  variants.push({ lang: 'Anvil --release', cmd: buildC(result.c, { fast: true }).path, args: [] });
+  // compared like for like with C: no safety checks, as in a C or Rust program
+  variants.push({ lang: 'Anvil', cmd: buildC(result.c, { fast: true, unchecked: true }).path, args: [] });
+  variants.push({ lang: 'Anvil (checked)', cmd: buildC(result.c).path, args: [] });
   const cFile = existsSync(join(here, 'c', name + '.c')) ? join(here, 'c', name + '.c') : join(here, 'c', name + '.cpp');
   const cBin = join(out, name + '-c');
   if (cFile.endsWith('.cpp')) sh('g++', ['-O2', cFile, '-o', cBin]);
@@ -70,6 +71,6 @@ for (const row of rows) {
   const py = row.results.find((r) => r.lang.startsWith('Python')).ms;
   md += `| ${row.name} | ${row.results.map((r) => `${r.ms.toFixed(0)} ms`).join(' | ')} | ${(py / anvil).toFixed(0)}× faster |\n`;
 }
-md += `\n\`Anvil\` keeps every safety check on (list bounds, whole-number overflow, division by zero). \`Anvil --release\` drops the overflow checks and tunes for this CPU; bounds checks stay.\n`;
+md += `\n\`Anvil\` is built with \`--unchecked\`: no bounds, overflow, none or division checks, like the C and C++ programs (Rust keeps its bounds checks), and tuned for this CPU with -O3 -march=native. \`Anvil (checked)\` is the default build, with every safety check on.\n`;
 writeFileSync(join(here, 'results.md'), md);
 console.log('\n' + md);

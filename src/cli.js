@@ -61,6 +61,7 @@ ${cmd('version', 'Show version information')}
 
 ${head('Options:')}
 ${cmd('--release', 'Optimize for this machine and drop overflow checks (build, run)')}
+${cmd('--unchecked', 'Like --release, and also drop bounds, none and division checks (build, run)')}
 ${cmd('-o, --out <path>', 'Output path (build)')}
 ${cmd('--check', 'Report files that would change, without writing (fmt)')}
 ${cmd('--time', 'Report check, build and run times (run)')}
@@ -155,7 +156,7 @@ function build(c, opts) {
 
 /** flags anywhere; for `run`, everything after the file is passed to the program */
 function parseFlags(args, { forward = false } = {}) {
-  const flags = { fast: false, out: null, time: false, check: false, debug: false, rest: [] };
+  const flags = { fast: false, unchecked: false, out: null, time: false, check: false, debug: false, rest: [] };
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (flags.rest.length && flags.passThrough) {
@@ -163,6 +164,7 @@ function parseFlags(args, { forward = false } = {}) {
       continue;
     }
     if (a === '--release' || a === '--fast') flags.fast = true;
+    else if (a === '--unchecked') flags.fast = flags.unchecked = true;
     else if (a === '--time') flags.time = true;
     else if (a === '--check') flags.check = true;
     else if (a === '--debug') flags.debug = true;
@@ -182,7 +184,7 @@ function run(args) {
   const t0 = Date.now();
   const result = frontEnd(file, src, {}, project);
   const t1 = Date.now();
-  const built = build(result.c, { fast: flags.fast, debug: flags.debug, cdeps: result.ir.cdeps });
+  const built = build(result.c, { fast: flags.fast, unchecked: flags.unchecked, debug: flags.debug, cdeps: result.ir.cdeps });
   const t2 = Date.now();
   const child = spawnSync(built.path, flags.rest.slice(1), { stdio: 'inherit' });
   const t3 = Date.now();
@@ -198,7 +200,7 @@ function buildCommand(args) {
   const flags = parseFlags(args);
   const { file, src, project } = readSource(flags.rest[0]);
   const result = frontEnd(file, src, {}, project);
-  const built = build(result.c, { fast: flags.fast, debug: flags.debug, noCache: true, cdeps: result.ir.cdeps });
+  const built = build(result.c, { fast: flags.fast, unchecked: flags.unchecked, debug: flags.debug, noCache: true, cdeps: result.ir.cdeps });
   let out = flags.out;
   if (!out && project && resolve(file) === project.entry) {
     // a project's program goes to target/debug/<name> or target/release/<name>
