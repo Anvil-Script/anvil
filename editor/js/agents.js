@@ -56,7 +56,14 @@ export class AgentsPanel {
     );
   }
 
+  /** loads the agents the first time the panel is shown, so the server only loads them when needed */
+  show() {
+    if (!this.loading) this.loading = this.load();
+    return this.loading;
+  }
+
   async load() {
+    this.log.replaceChildren(h('div.agent-note', 'Loading agents…'));
     try {
       const data = await this.host.api('/api/agents');
       this.agents = data.agents;

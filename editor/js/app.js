@@ -1030,7 +1030,7 @@ function toggleLayout(key) {
   if (!layout.graph && !layout.code) layout[key === 'graph' ? 'code' : 'graph'] = true;
   applyLayout();
   if (key === 'agents') {
-    if (layout.agents) agents.focus();
+    if (layout.agents) agents.show().then(() => agents.focus());
     else graph.host.focus({ preventScroll: true });
   }
 }
@@ -1259,7 +1259,7 @@ async function start() {
   } catch (error) {
     toast(`Cannot reach the Anvil server: ${error.message}`, 'error');
   }
-  agents.load();
+  if (layout.agents) agents.show();
   if (initial && initial.file && initial.source !== null) load({ path: initial.file, source: initial.source });
   else if (initial && initial.examples.some((e) => e.name === 'shop')) await openExample('shop');
   else load({ path: null, name: 'untitled.anvil', source: '-- untitled.anvil\n\nprint("Hello from Anvil!")\n' });
