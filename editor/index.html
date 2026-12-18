@@ -30,6 +30,7 @@
         <button class="seg-toggle" id="tog-graph" aria-pressed="true" data-tip="Show or hide the graph" data-keys="Ctrl+1"><span>Graph</span></button>
         <button class="seg-toggle" id="tog-code" aria-pressed="true" data-tip="Show or hide the code" data-keys="Ctrl+2"><span>Code</span></button>
       </div>
+      <button class="icon-btn" id="btn-agents" aria-pressed="false" data-tip="Agents" data-keys="Ctrl+I"></button>
       <button class="icon-btn" id="btn-layout" data-tip="Layout and panels"></button>
       <div class="tb-sep"></div>
       <button class="icon-btn" id="btn-format" data-tip="Format document" data-keys="Ctrl+Shift+F"></button>
@@ -82,6 +83,8 @@
         <div class="panel-body" id="panel-problems" data-panel="problems" hidden></div>
       </section>
     </div>
+    <div class="splitter splitter-v" id="split-agents"></div>
+    <aside class="agents" id="agents" aria-label="Agents"></aside>
   </div>
 
   <footer class="statusbar">

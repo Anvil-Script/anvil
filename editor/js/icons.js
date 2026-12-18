@@ -49,6 +49,9 @@ const PATHS = {
   more: 'M5 12h.01 M12 12h.01 M19 12h.01',
   copy: 'M9 9h10v12H9z M5 15V4h10',
   clear: 'M4 7h16 M8 12h8 M11 17h2',
+  chat: 'M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-8l-5 4v-4H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z',
+  send: 'M12 19V5 M6 11l6-6 6 6',
+  sliders: 'M4 7h9 M17 7h3 M15 5v4 M4 17h3 M11 17h9 M9 15v4',
 };
 
 const FILLED = new Set(['play', 'stop']);

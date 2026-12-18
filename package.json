@@ -3,9 +3,18 @@
   "version": "0.2.0",
   "description": "Anvil: a readable, statically typed language that compiles to native code through C.",
   "type": "module",
-  "bin": { "anvil": "bin/anvil" },
-  "scripts": { "test": "node tests/run.js" },
-  "engines": { "node": ">=20" },
+  "bin": {
+    "anvil": "bin/anvil"
+  },
+  "scripts": {
+    "test": "node tests/run.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
   "license": "Apache-2.0",
-  "author": "Ionescu Teofil-Mihai"
+  "author": "Ionescu Teofil-Mihai",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.22.0"
+  }
 }

@@ -16,6 +16,20 @@ import { buildC, compilerInfo, ROOT } from './build.js';
 import { loadProgram } from './modules.js';
 
 const EDITOR_DIR = join(ROOT, 'editor');
+
+// agents need the Anthropic SDK; the rest of the editor works without it
+let agentModule = null;
+async function agentApi() {
+  if (!agentModule) {
+    try {
+      agentModule = await import('./agent.js');
+    } catch (error) {
+      if (error.code !== 'ERR_MODULE_NOT_FOUND') throw error;
+      throw Object.assign(new Error(`Agents need the Anthropic SDK. Run \`npm install\` in ${ROOT}, then restart the editor.`), { status: 503 });
+    }
+  }
+  return agentModule;
+}
 const SRC_DIR = join(ROOT, 'src');
 const EXAMPLES_DIR = join(ROOT, 'examples');
 const BROWSER_SRC = new Set(['lexer.js', 'parser.js', 'printer.js', 'types.js', 'checker.js', 'codegen.js', 'compiler.js']);
@@ -292,6 +306,43 @@ export async function startEditor({ file = null, open = true, port = 7878 } = {}
       }
       case 'POST /api/run':
         return send(res, 200, await startRun(await readBody(req)));
+      case 'GET /api/agents': {
+        const { loadAgents, MODEL_NAME } = await agentApi();
+        return send(res, 200, { agents: loadAgents(), model: MODEL_NAME });
+      }
+      case 'POST /api/agents': {
+        const { saveAgents } = await agentApi();
+        const body = await readBody(req);
+        return send(res, 200, { agents: saveAgents(body.agents) });
+      }
+      case 'POST /api/agent/reset': {
+        const { resetConversation } = await agentApi();
+        const body = await readBody(req);
+        resetConversation(String(body.agent || ''));
+        return send(res, 200, { ok: true });
+      }
+      case 'POST /api/agent/chat': {
+        const { chat, loadAgents } = await agentApi();
+        const body = await readBody(req);
+        const agent = loadAgents().find((a) => a.id === body.agent);
+        if (!agent) return send(res, 404, { error: 'no such agent' });
+        const text = String(body.text || '').trim();
+        if (!text) return send(res, 400, { error: 'empty message' });
+        res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+        const stop = new AbortController();
+        res.on('close', () => stop.abort()); // the page stopped reading
+        await chat({
+          agent,
+          text,
+          source: String(body.source ?? ''),
+          path: body.path ? anvilPath(body.path) : null,
+          signal: stop.signal,
+          emit: (event) => {
+            if (!res.writableEnded) res.write(JSON.stringify(event) + '\n');
+          },
+        });
+        return res.end();
+      }
     }
     send(res, 404, { error: 'Unknown API call' });
   };

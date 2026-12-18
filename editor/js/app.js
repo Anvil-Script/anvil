@@ -14,6 +14,7 @@ import { buildGraph, scopesOf, scopeAt, pathKey } from './graph-model.js';
 import * as edits from './edits.js';
 import { openPalette, openMenu, openDialog, ask, toast, installTooltips, closeOverlays } from './ui.js';
 import { suggestions, identifiers, MEMBERS, PROPERTIES } from './suggest.js';
+import { AgentsPanel } from './agents.js';
 import { prune, show } from '/src/types.js';
 
 const config = window.ANVIL_CONFIG || { token: '', version: '?' };
@@ -22,7 +23,7 @@ const prefs = JSON.parse(localStorage.getItem('anvil.prefs') || '{}');
 const savePrefs = () => localStorage.setItem('anvil.prefs', JSON.stringify(prefs));
 
 // what is on screen; every part can be hidden, and the choice is remembered
-const layout = { graph: true, code: true, outline: true, problems: true, runInfo: true, suggest: true, ...(prefs.layout || {}) };
+const layout = { graph: true, code: true, outline: true, problems: true, runInfo: true, suggest: true, agents: false, ...(prefs.layout || {}) };
 if (prefs.view && !prefs.layout) {
   layout.graph = prefs.view !== 'code';
   layout.code = prefs.view !== 'graph';
@@ -143,6 +144,25 @@ const graph = new GraphView($('graph-host'), {
     if (node && node.kind === 'stmt' && node.span) showInCode(node.span);
   },
   suggest: (before) => suggestFor(before),
+});
+
+const agents = new AgentsPanel($('agents'), {
+  token: config.token,
+  api,
+  program: () => ({ source: state.source, path: state.path }),
+  close: () => toggleLayout('agents'),
+  apply: async (source, { basedOn, path, agent }) => {
+    if (path !== state.path) return toast(`${agent}'s changes were for another file, so they were not applied`, 'error');
+    if (state.source !== basedOn) {
+      const choice = await ask('The program changed', `The program was edited while ${agent} was working. Replace it with ${agent}'s version? Ctrl+Z brings back the current one.`, [
+        { label: 'Keep mine', value: false },
+        { label: 'Use the agent’s version', value: true, primary: true },
+      ]);
+      if (!choice) return;
+    }
+    commit(source);
+    toast(`${agent} changed the program. Ctrl+Z undoes it.`);
+  },
 });
 
 // ---- analysis ----
@@ -989,6 +1009,8 @@ function applyLayout() {
   $('tog-graph').setAttribute('aria-pressed', String(layout.graph));
   $('tog-code').setAttribute('aria-pressed', String(layout.code));
   document.querySelector('.main').classList.toggle('no-outline', !layout.outline);
+  document.querySelector('.main').classList.toggle('with-agents', layout.agents);
+  $('btn-agents').setAttribute('aria-pressed', String(layout.agents));
   $('tab-problems').hidden = !layout.problems;
   if (!layout.problems && prefs.panelTab === 'problems') showPanel('output');
   consoleView.quiet = !layout.runInfo;
@@ -1007,6 +1029,10 @@ function toggleLayout(key) {
   layout[key] = !layout[key];
   if (!layout.graph && !layout.code) layout[key === 'graph' ? 'code' : 'graph'] = true;
   applyLayout();
+  if (key === 'agents') {
+    if (layout.agents) agents.focus();
+    else graph.host.focus({ preventScroll: true });
+  }
 }
 
 function setView(mode) {
@@ -1022,6 +1048,7 @@ function layoutMenu() {
     { label: 'Graph', icon: on(layout.graph), keys: 'Ctrl+1', run: () => toggleLayout('graph') },
     { label: 'Code', icon: on(layout.code), keys: 'Ctrl+2', run: () => toggleLayout('code') },
     { label: 'Outline', icon: on(layout.outline), keys: 'Ctrl+B', run: () => toggleLayout('outline') },
+    { label: 'Agents', icon: on(layout.agents), keys: 'Ctrl+I', run: () => toggleLayout('agents') },
     { label: 'Output panel', icon: on(!$('panel').classList.contains('collapsed')), keys: 'Ctrl+J', run: () => togglePanel() },
     'sep',
     { label: 'Problems tab', icon: on(layout.problems), run: () => toggleLayout('problems') },
@@ -1093,6 +1120,8 @@ function setupChrome() {
   $('tog-graph').addEventListener('click', () => toggleLayout('graph'));
   $('tog-code').addEventListener('click', () => toggleLayout('code'));
   setIcon('btn-layout', 'panel');
+  setIcon('btn-agents', 'chat');
+  $('btn-agents').addEventListener('click', () => toggleLayout('agents'));
   $('btn-layout').addEventListener('click', layoutMenu);
   for (const [el, k] of [[$('btn-run'), 'Ctrl+Enter'], [$('btn-save'), 'Ctrl+S']]) el.dataset.keys = k;
 
@@ -1119,6 +1148,11 @@ function setupChrome() {
   if (prefs.sideW) root.style.setProperty('--side-w', `${prefs.sideW}px`);
   if (prefs.panelH) root.style.setProperty('--panel-h', `${prefs.panelH}px`);
   if (prefs.split) root.style.setProperty('--split', `${prefs.split}fr`);
+  if (prefs.agentsW) root.style.setProperty('--agents-w', `${prefs.agentsW}px`);
+  splitter($('split-agents'), 'x', (e) => {
+    prefs.agentsW = clamp(window.innerWidth - e.clientX, 280, Math.max(280, window.innerWidth - 520));
+    root.style.setProperty('--agents-w', `${prefs.agentsW}px`);
+  });
   splitter($('split-side'), 'x', (e) => {
     prefs.sideW = clamp(e.clientX, 160, 420);
     root.style.setProperty('--side-w', `${prefs.sideW}px`);
@@ -1170,6 +1204,9 @@ function setupKeys() {
     } else if (k === 'b') {
       e.preventDefault();
       toggleLayout('outline');
+    } else if (k === 'i' && !e.shiftKey) {
+      e.preventDefault();
+      toggleLayout('agents');
     } else if (k === 'enter') {
       e.preventDefault();
       run();
@@ -1222,6 +1259,7 @@ async function start() {
   } catch (error) {
     toast(`Cannot reach the Anvil server: ${error.message}`, 'error');
   }
+  agents.load();
   if (initial && initial.file && initial.source !== null) load({ path: initial.file, source: initial.source });
   else if (initial && initial.examples.some((e) => e.name === 'shop')) await openExample('shop');
   else load({ path: null, name: 'untitled.anvil', source: '-- untitled.anvil\n\nprint("Hello from Anvil!")\n' });
