@@ -8,7 +8,7 @@ import { compile, VERSION } from './compiler.js';
 import { parse } from './parser.js';
 import { print, printType, printExpr } from './printer.js';
 import { show, prune } from './types.js';
-import { loadProgram } from './modules.js';
+import { loadProgram, normalizeNewlines } from './modules.js';
 import { findProject, installedPackages } from './project.js';
 import { KEYWORDS } from './lexer.js';
 import { BUILTINS } from './checker.js';
@@ -329,12 +329,12 @@ export function startLsp() {
           process.exit(0);
           return;
         case 'textDocument/didOpen':
-          docs.set(params.textDocument.uri, { text: params.textDocument.text, version: params.textDocument.version });
+          docs.set(params.textDocument.uri, { text: normalizeNewlines(params.textDocument.text), version: params.textDocument.version });
           return analyze(params.textDocument.uri);
         case 'textDocument/didChange': {
           const doc = docs.get(params.textDocument.uri);
           if (!doc) return;
-          doc.text = params.contentChanges[params.contentChanges.length - 1].text;
+          doc.text = normalizeNewlines(params.contentChanges[params.contentChanges.length - 1].text);
           doc.version = params.textDocument.version;
           return schedule(params.textDocument.uri);
         }

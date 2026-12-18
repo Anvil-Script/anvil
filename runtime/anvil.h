@@ -7,6 +7,10 @@
 #ifndef ANVIL_H
 #define ANVIL_H
 
+/* MinGW: use its C99 printf family, so numbers print as on other systems */
+#if defined(_WIN32) && !defined(__USE_MINGW_ANSI_STDIO)
+#define __USE_MINGW_ANSI_STDIO 1
+#endif
 #include <stdint.h>
 #include <stdbool.h>
 #include <stddef.h>

@@ -1,0 +1,7 @@
+# Keep \n line ends on every system, so test outputs match on Windows too.
+* text=auto eol=lf
+*.png binary
+*.webp binary
+*.woff2 binary
+*.ico binary
+*.icns binary

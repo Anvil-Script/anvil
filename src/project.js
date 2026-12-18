@@ -204,7 +204,7 @@ function packageEntry(dir, name) {
 }
 
 const git = (args, cwd) => {
-  const r = spawnSync('git', args, { cwd, encoding: 'utf8' });
+  const r = spawnSync('git', args, { cwd, encoding: 'utf8', windowsHide: true });
   if (r.error) throw new Error('git is not installed; it is needed to fetch dependencies');
   if (r.status !== 0) throw new Error(`git ${args.join(' ')} failed:\n${(r.stderr || r.stdout).trim()}`);
   return r.stdout.trim();

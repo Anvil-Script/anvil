@@ -2,12 +2,13 @@
 
 import { readFileSync, writeFileSync, existsSync, copyFileSync, chmodSync, mkdirSync, readdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { basename, dirname, extname, join, resolve } from 'node:path';
+import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path';
+import { IS_WIN, exe } from './platform.js';
 import { compile, formatDiagnostic, VERSION } from './compiler.js';
 import { parse } from './parser.js';
 import { print } from './printer.js';
 import { buildC, compilerInfo, ROOT } from './build.js';
-import { loadProgram } from './modules.js';
+import { loadProgram, readSource as readSourceFile } from './modules.js';
 import { findProject, initProject, fetchDependencies, mergeCDeps, saveManifest, gitUrl, isDirectory, MANIFEST } from './project.js';
 
 const isTTY = process.stderr.isTTY && !process.env.NO_COLOR;
@@ -90,14 +91,14 @@ function readSource(file) {
   if (!file) {
     if (!project) fail(`missing file argument, and no ${MANIFEST} here\n\nUsage: anvil <command> <file.anvil>, or inside a project made with \`anvil init\``);
     if (!existsSync(project.entry)) fail(`the project's entry file does not exist: ${project.entry}`);
-    return { file: project.entry, src: readFileSync(project.entry, 'utf8'), project };
+    return { file: project.entry, src: readSourceFile(project.entry), project };
   }
   if (!existsSync(file)) {
     const withExt = file.endsWith('.anvil') ? null : file + '.anvil';
-    if (withExt && existsSync(withExt)) return { file: withExt, src: readFileSync(withExt, 'utf8'), project };
+    if (withExt && existsSync(withExt)) return { file: withExt, src: readSourceFile(withExt), project };
     fail(`no such file: ${file}`);
   }
-  return { file, src: readFileSync(file, 'utf8'), project };
+  return { file, src: readSourceFile(file), project };
 }
 
 /** read a program and everything it uses, fetching the project's packages first */
@@ -207,9 +208,10 @@ function buildCommand(args) {
     // a project's program goes to target/debug/<name> or target/release/<name>
     const dir = join(project.root, 'target', flags.fast ? 'release' : 'debug');
     mkdirSync(dir, { recursive: true });
-    out = join(dir, project.name);
+    out = join(dir, exe(project.name));
   }
-  out = out || join(dirname(file), basename(file, extname(file)));
+  out = out || join(dirname(file), exe(basename(file, extname(file))));
+  if (IS_WIN && !extname(out)) out += '.exe';
   copyFileSync(built.path, out);
   chmodSync(out, 0o755);
   console.error(`${paint('1;32', '    Finished')} ${flags.fast ? 'release' : 'debug'} build: ${out}`);
@@ -240,7 +242,7 @@ function fmtCommand(args) {
     const project = findProject();
     if (!project) fail(`missing file argument, and no ${MANIFEST} here`);
     let bad = 0;
-    for (const f of anvilFiles(project.root)) bad += formatFile(f, readFileSync(f, 'utf8'), flags) ? 0 : 1;
+    for (const f of anvilFiles(project.root)) bad += formatFile(f, readSourceFile(f), flags) ? 0 : 1;
     process.exit(bad && flags.check ? 1 : 0);
   }
   const { file, src } = readSource(flags.rest[0]);
@@ -339,7 +341,7 @@ function addCommand(args) {
   }
   const spec = rest[0];
   if (!spec) fail('usage: anvil add <git-url | owner/repo | ./local/folder> [--name n] [--tag t | --branch b | --rev commit]');
-  const local = spec.startsWith('.') || spec.startsWith('/') || isDirectory(resolve(spec));
+  const local = spec.startsWith('.') || isAbsolute(spec) || isDirectory(resolve(spec));
   const name = opts.name || basename(spec.replace(/\.git$/, '').replace(/\/$/, '')).replace(/^anvil-/, '');
   const dep = local ? { path: spec } : { git: gitUrl(spec) };
   for (const k of ['tag', 'branch', 'rev']) if (opts[k]) dep[k] = opts[k];
@@ -416,7 +418,9 @@ async function upgradeCommand(args) {
         }
       },
     });
-    console.log(`${paint('1;32', '    Updated')} to Anvil ${result.version}. Restart Anvil IDE if it is open.`);
+    if (result.restarting) console.log(`${paint('1;32', '  Installing')} Anvil ${result.version}. The installer closes Anvil IDE if it is open and opens it again.`);
+    else if (result.updated) console.log(`${paint('1;32', '    Updated')} to Anvil ${result.version}. Restart Anvil IDE if it is open.`);
+    else console.log(`Anvil ${result.version} is the newest release.`);
   } catch (error) {
     console.error(`${paint('1;31', 'error')}: ${error.message}`);
     process.exit(1);

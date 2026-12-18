@@ -6,12 +6,12 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { homedir } from 'node:os';
 import { spawn } from 'node:child_process';
 import { dirname, resolve, basename } from 'node:path';
 import { compile } from './compiler.js';
 import { buildC, ROOT } from './build.js';
 import { loadProgram } from './modules.js';
+import { appDir } from './platform.js';
 
 export const MODEL = 'claude-opus-5-5';
 export const MODEL_NAME = 'Claude Opus 5.5';
@@ -23,7 +23,7 @@ export const DEFAULT_AGENTS = [
   { id: 'tutor', name: 'Tutor', effort: 'medium', instructions: 'The user is learning Anvil. Explain ideas plainly, with short examples tied to their program. Help them find answers themselves; change the program only when they ask.' },
 ];
 
-const configFile = () => join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'anvil', 'agents.json');
+const configFile = () => join(appDir('config'), 'agents.json');
 
 export function loadAgents() {
   try {
@@ -185,7 +185,7 @@ async function runProgram(input, work) {
     return { error: error.message.slice(0, 2000) };
   }
   const p = await new Promise((done) => {
-    const child = spawn(built.path, [], { cwd: dirname(work.path), env: { ...process.env, NO_COLOR: '1' }, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(built.path, [], { cwd: dirname(work.path), env: { ...process.env, NO_COLOR: '1' }, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
     const out = { stdout: '', stderr: '', timedOut: false };
     const take = (key) => (chunk) => {
       if (out[key].length < 20000) out[key] += chunk.toString('utf8');

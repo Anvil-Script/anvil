@@ -4,3 +4,4 @@ node_modules/
 /editors/vscode/dist/
 /bin/anvil-app
 /build/
+/vendor/

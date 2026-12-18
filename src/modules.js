@@ -8,6 +8,12 @@ import { readFileSync, existsSync } from 'node:fs';
 import { dirname, resolve, basename, relative } from 'node:path';
 import { parse, AnvilError } from './parser.js';
 
+/** reads a source file; Windows line ends (\r\n) become \n */
+export function readSource(path) {
+  return normalizeNewlines(readFileSync(path, 'utf8'));
+}
+export const normalizeNewlines = (text) => text.replace(/\r\n?/g, '\n');
+
 const ALLOWED = new Set(['Fn', 'Type', 'Enum', 'Let', 'Comment', 'Use', 'Test', 'Extern']);
 
 function shift(node, base, seen = new Set()) {
@@ -52,7 +58,7 @@ export function loadProgram(file, src, { packages = null } = {}) {
       stmt.resolved = true;
       if (seen.has(found)) continue;
       seen.add(found);
-      const text = readFileSync(found, 'utf8');
+      const text = readSource(found);
       const base = combined.length + 1;
       const startLine = combined.split('\n').length + 1;
       combined += '\n' + text;

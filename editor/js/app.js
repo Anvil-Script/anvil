@@ -20,6 +20,8 @@ import { prune, show } from '/src/types.js';
 
 const config = window.ANVIL_CONFIG || { token: '', version: '?' };
 const $ = (id) => document.getElementById(id);
+// a file's name from its path; Windows paths use backslashes
+const baseName = (p) => String(p).split(/[\\/]/).pop();
 const prefs = JSON.parse(localStorage.getItem('anvil.prefs') || '{}');
 const savePrefs = () => localStorage.setItem('anvil.prefs', JSON.stringify(prefs));
 
@@ -728,7 +730,7 @@ async function confirmDiscard() {
 
 function load({ path, name, source }) {
   state.path = path;
-  state.name = name || (path ? path.split('/').pop() : 'untitled.anvil');
+  state.name = name || (path ? baseName(path) : 'untitled.anvil');
   state.source = source;
   state.saved = path ? source : '';
   state.undo = [];
@@ -752,7 +754,7 @@ async function openPath(path) {
   try {
     const r = await api('/api/open', { path });
     load({ path: r.path, source: r.source });
-    toast(`Opened ${r.path.split('/').pop()}`);
+    toast(`Opened ${r.baseName(path)}`);
   } catch (error) {
     toast(error.message, 'error');
   }
@@ -800,7 +802,7 @@ async function openDialogFiles() {
     };
     if ((state0.recent || []).length) {
       body.append(h('div.dialog-section', 'Recent'));
-      for (const p of state0.recent.slice(0, 5)) body.append(h('button.file-row', { onclick: () => { close(); openPath(p); } }, icon('file'), h('span', p.split('/').pop()), h('span.f-detail', p)));
+      for (const p of state0.recent.slice(0, 5)) body.append(h('button.file-row', { onclick: () => { close(); openPath(p); } }, icon('file'), h('span', baseName(p)), h('span.f-detail', p)));
     }
     body.append(h('div.dialog-section', 'Folder'), pathRow, listing);
     if ((state0.examples || []).length) {
@@ -843,7 +845,7 @@ function saveAs() {
         try {
           const r = await api('/api/save', { path: input.value.trim(), source: state.source });
           state.path = r.path;
-          state.name = r.path.split('/').pop();
+          state.name = r.baseName(path);
           state.saved = state.source;
           updateTitle();
           renderCrumbs(currentScope());
@@ -1283,6 +1285,8 @@ async function start() {
   } catch (error) {
     toast(`Cannot reach the Anvil server: ${error.message}`, 'error');
   }
+  // the desktop launchers stop the server when no window is connected
+  if (config.exitWhenClosed) new EventSource(`/api/alive?token=${encodeURIComponent(config.token)}`);
   if (layout.agents) agents.show();
   updates.start();
   if (initial && initial.file && initial.source !== null) load({ path: initial.file, source: initial.source });
@@ -1290,6 +1294,10 @@ async function start() {
   else load({ path: null, name: 'untitled.anvil', source: '-- untitled.anvil\n\nprint("Hello from Anvil!")\n' });
   graph.host.focus({ preventScroll: true });
 }
+
+// for the desktop apps: whether closing would lose work, and opening a file from the system
+window.anvilUnsaved = () => state.source !== state.saved;
+window.anvilOpenPath = (path) => openPath(path);
 
 start();
 window.addEventListener('resize', () => closeOverlays());

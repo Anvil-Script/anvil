@@ -130,7 +130,11 @@ export class Updates {
       }
       if (!finished) throw new Error('the update stopped before it finished');
       fill.style.width = '100%';
-      label.textContent = finished.updated ? `Anvil ${finished.version} is installed. Restart Anvil IDE to use it.` : 'Anvil is already up to date.';
+      label.textContent = finished.restarting
+        ? `Installing Anvil ${finished.version}. Anvil IDE will close and open again.`
+        : finished.updated
+          ? `Anvil ${finished.version} is installed. Restart Anvil IDE to use it.`
+          : 'Anvil is already up to date.';
       this.info = null;
       this.check(true);
       foot.replaceChildren(h('div.grow'), h('button.btn.btn-primary', { onclick: close }, 'Done'));
