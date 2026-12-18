@@ -1,6 +1,8 @@
 # Changes
 
-## Unreleased
+## 0.1.0010
+
+Versions are now numbered 0.1.NNNN. The last part goes up with every small or medium update; the middle number goes up for large ones. 0.1.0010 comes after 0.4.0.
 
 - **Playground.** Programs can be written and run on the website, with no install: https://anvil-script.github.io/anvil/play/. Mistakes are shown while typing, `prompt()` asks for input below the output, and Share puts the program in a link.
 - **JavaScript backend.** The playground compiles programs to JavaScript (`src/jsgen.js`, `src/jsruntime.js`). Programs print the same text and stop with the same errors as native builds; `node tests/js.js` runs the test suite this way.
