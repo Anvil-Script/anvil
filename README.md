@@ -34,30 +34,25 @@ These benchmarks were run on an Intel i5-8265U; [bench/results.md](bench/results
 
 ## Install
 
-Requirements:
+Downloads for Linux, macOS and Windows are on the
+[website](https://anvil-script.github.io/anvil/#download) and on the
+[latest release](https://github.com/Anvil-Script/anvil/releases/latest).
 
-- Linux on x86-64;
-- Node.js 20 or newer;
-- a C compiler (gcc or clang);
-- for the desktop window, GTK 4 and WebKitGTK 6.0 (without them, Anvil IDE opens in the browser);
-- optionally, the Boehm garbage collector (`gc` on Arch, `libgc-dev` on Debian and Ubuntu).
-
-**From a release.** Download `anvil-linux-x86_64.tar.gz` from the
-[website](https://anvil-script.github.io/anvil/#download) or the
-[latest release](https://github.com/Anvil-Script/anvil/releases/latest), then:
-
-```sh
-tar -xzf anvil-linux-x86_64.tar.gz
-cd anvil-*/
-./install.sh          # installs to ~/.local/share/anvil and adds Anvil IDE to the app launcher
-```
+| System | Download | Install | Needs |
+|---|---|---|---|
+| Linux, x86-64 | `anvil-linux-x86_64.tar.gz` | `tar -xzf anvil-linux-x86_64.tar.gz && cd anvil-*/ && ./install.sh` | Node.js 20 or newer, gcc or clang; GTK 4 and WebKitGTK 6.0 for the desktop window |
+| macOS 11 or later, Apple silicon and Intel | `anvil-macos-universal.dmg` | open it and drag Anvil IDE into Applications | Apple's Command Line Tools (`xcode-select --install`) |
+| Windows 10 or 11, x86-64 | `anvil-windows-x86_64-setup.exe` | run it; no administrator rights needed | Microsoft Edge; Node.js and a C compiler are included |
 
 Anvil IDE tells you when a new release is out and installs it when you click
-Update. From a terminal, run `anvil upgrade`. Downloads are checked against the
-release's SHA-256 checksums.
+Update. From a terminal, run `anvil upgrade`. Every download is checked against
+the release's SHA-256 checksums before it is installed.
 
-`anvil-lang.tar.gz` on the same page is the language alone, without Anvil IDE.
-It needs nothing but Node.js and a C compiler.
+`anvil-lang.tar.gz` is the language alone, without Anvil IDE, for Linux and
+macOS. It needs Node.js and a C compiler.
+
+On Linux the Boehm garbage collector is optional (`gc` on Arch, `libgc-dev` on
+Debian and Ubuntu); the macOS and Windows downloads include their own copy.
 
 **From source.**
 
@@ -68,15 +63,13 @@ npm install           # only needed for the agents in Anvil IDE
 ./install.sh          # links this folder's bin/anvil into ~/.local/bin
 ```
 
-A git checkout updates with `git pull`.
+A git checkout updates with `git pull`. The tests run with `node tests/run.js`.
 
 ## Releases
 
-Pushing a tag such as `v0.3.1` runs `.github/workflows/release.yml`. The tag
-has to match the version in `package.json` and `src/codegen.js`. The workflow
-tests Anvil, then builds `anvil-linux-x86_64.tar.gz`, `anvil-lang.tar.gz` and
-`SHA256SUMS`, and publishes them with the matching section of
-[CHANGELOG.md](CHANGELOG.md).
+Pushing a version tag builds the downloads for all three systems and
+publishes them. [docs/releasing.md](docs/releasing.md) has the steps, and
+explains how to sign and notarize the macOS app.
 
 ## Use
 

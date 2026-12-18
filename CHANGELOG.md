@@ -1,5 +1,16 @@
 # Changes
 
+## 0.4.0
+
+Anvil runs on macOS and Windows.
+
+- **macOS.** `anvil-macos-universal.dmg` holds Anvil IDE for Apple silicon and Intel Macs on macOS 11 or later. Node.js is included; the C compiler is Apple's Command Line Tools.
+- **Windows.** `anvil-windows-x86_64-setup.exe` installs Anvil and Anvil IDE for the current user, with Node.js and a C compiler (LLVM-MinGW) included. It adds `anvil` to PATH and opens `.anvil` files in Anvil IDE.
+- **Updates.** The updater replaces the macOS app after checking its signature, and runs the Windows installer silently.
+- **Garbage collector.** The macOS and Windows downloads include their own build of the Boehm garbage collector.
+- **Line endings.** Source files with Windows line ends (`\r\n`) work like any other.
+- **Tests.** The test suite runs on Linux, macOS and Windows for every change.
+
 ## 0.3.0
 
 The first release with downloads.
