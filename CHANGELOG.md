@@ -8,6 +8,18 @@ Versions are now numbered 0.1.NNNN. The last part goes up with every small or me
 - **JavaScript backend.** The playground compiles programs to JavaScript (`src/jsgen.js`, `src/jsruntime.js`). Programs print the same text and stop with the same errors as native builds; `node tests/js.js` runs the test suite this way.
 - **Stack overflow.** Deep recursion stops with `runtime error: stack overflow: the recursion is too deep` instead of a crash report that blamed Anvil.
 - **Floats.** A `-0.0` literal keeps its sign, and the smallest floats (subnormals such as `5e-324`) print in their shortest form.
+- **Anvil IDE: projects and tabs.**
+  - A Files view shows the project folder: create, rename, move and delete files in place.
+  - Open files have tabs, remembered for each folder.
+  - Quick Open (Ctrl+P) opens any file in the folder; text files such as `anvil.toml` open in the code view.
+  - `anvil edit folder` opens a folder.
+  - Files changed on disk are reloaded.
+- **Anvil IDE: `use`.** Checking while typing reads the files a program uses, so `use` no longer shows false errors; problems in those files are listed with their file name. Programs that use packages now run from the IDE.
+- **Anvil IDE: shortcuts.**
+  - Format is Shift+Alt+F.
+  - Go to a function in the file is Ctrl+Shift+O.
+  - Close a tab with Alt+W.
+- **Fixes.** Save As in Anvil IDE failed after writing the file.
 
 ## 0.4.0
 
