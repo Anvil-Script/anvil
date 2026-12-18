@@ -37,7 +37,7 @@ jobs:
           sha=$(sed -n 's/^LLVM_MINGW_SHA256=//p' desktop/windows/build.sh)
           curl -fsSL -o llvm-mingw.zip "https://github.com/mstorsjo/llvm-mingw/releases/download/$version/llvm-mingw-$version-ucrt-x86_64.zip"
           echo "$sha  llvm-mingw.zip" | sha256sum -c -
-          unzip -q llvm-mingw.zip && mv "llvm-mingw-$version-ucrt-x86_64" toolchain && rm llvm-mingw.zip
+          7z x -y -bd llvm-mingw.zip >/dev/null && mv "llvm-mingw-$version-ucrt-x86_64" toolchain && rm llvm-mingw.zip
           CC="$PWD/toolchain/bin/clang.exe" AR="$PWD/toolchain/bin/llvm-ar.exe" sh scripts/build-gc.sh
       - name: Test
         run: |

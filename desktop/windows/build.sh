@@ -7,7 +7,7 @@
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
-version=$(node -p "require('$root/package.json').version")
+version=$(cd "$root" && node -p "require('./package.json').version")
 out="$root/build/windows"
 stage="$out/stage"
 downloads="$out/downloads"
@@ -24,18 +24,23 @@ fetch() { # url file sha256
   [ "$actual" = "$3" ] || { echo "build: $2 has the wrong checksum ($actual)" >&2; exit 1; }
 }
 
+# Git Bash has no unzip on some machines; 7-Zip is on GitHub's Windows runners
+unpack() { # zip folder
+  if command -v unzip >/dev/null 2>&1; then unzip -q "$1" -d "$2"; else 7z x -y -bd "-o$2" "$1" >/dev/null; fi
+}
+
 rm -rf "$stage" "$out/tmp"
 mkdir -p "$stage" "$downloads" "$out/tmp"
 
 # Node.js: only node.exe and its license
 fetch "https://nodejs.org/dist/v$NODE_VERSION/node-v$NODE_VERSION-win-x64.zip" node.zip "$NODE_SHA256"
-unzip -q "$downloads/node.zip" -d "$out/tmp"
+unpack "$downloads/node.zip" "$out/tmp"
 mkdir -p "$stage/node"
 cp "$out/tmp/node-v$NODE_VERSION-win-x64/node.exe" "$out/tmp/node-v$NODE_VERSION-win-x64/LICENSE" "$stage/node/"
 
 # the C compiler: LLVM-MinGW, keeping only what x86-64 Windows programs need
 fetch "https://github.com/mstorsjo/llvm-mingw/releases/download/$LLVM_MINGW/llvm-mingw-$LLVM_MINGW-ucrt-x86_64.zip" llvm-mingw.zip "$LLVM_MINGW_SHA256"
-unzip -q "$downloads/llvm-mingw.zip" -d "$out/tmp"
+unpack "$downloads/llvm-mingw.zip" "$out/tmp"
 mv "$out/tmp/llvm-mingw-$LLVM_MINGW-ucrt-x86_64" "$stage/toolchain"
 for target in aarch64 armv7 i686 arm64ec; do
   rm -rf "$stage/toolchain/$target-w64-mingw32"
