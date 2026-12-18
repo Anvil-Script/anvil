@@ -16,5 +16,10 @@
   "author": "Ionescu Teofil-Mihai",
   "dependencies": {
     "@anthropic-ai/sdk": "^1.22.0"
-  }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Anvil-Script/anvil.git"
+  },
+  "homepage": "https://github.com/Anvil-Script/anvil"
 }

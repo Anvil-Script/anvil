@@ -41,7 +41,7 @@ Requirements:
 - optionally, the Boehm garbage collector (`gc` on Arch, `libgc-dev` on Debian and Ubuntu).
 
 ```sh
-git clone <this repository> anvil
+git clone https://github.com/Anvil-Script/anvil.git
 cd anvil
 npm install
 ./install.sh          # links bin/anvil into ~/.local/bin
