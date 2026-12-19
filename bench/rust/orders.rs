@@ -3,7 +3,7 @@ struct Order { customer: i64, product: i64, qty: i64, cents: i64 }
 fn main() {
     let mut orders: Vec<Order> = Vec::new();
     let mut x: i64 = 7;
-    for _ in 0..300_000 {
+    for _ in 0..1_000_000 {
         x = (x * 1103515245 + 12345) % 2147483648;
         orders.push(Order { customer: x % 5000, product: (x / 5000) % 200, qty: 1 + x % 5, cents: 99 + (x / 13) % 9900 });
     }

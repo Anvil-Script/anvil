@@ -7,7 +7,7 @@ struct Order { int64_t customer, product, qty, cents; };
 int main() {
   std::vector<Order> orders;
   int64_t x = 7;
-  for (int i = 0; i < 300000; i++) {
+  for (int i = 0; i < 1000000; i++) {
     x = (x * 1103515245 + 12345) % 2147483648LL;
     orders.push_back({x % 5000, (x / 5000) % 200, 1 + x % 5, 99 + (x / 13) % 9900});
   }

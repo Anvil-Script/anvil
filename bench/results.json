@@ -1,0 +1,829 @@
+{
+ "method": "Whole-process wall time, including starting the program. Every version printed the same answer before timing. Rounds are taken in turn across the languages; 11 rounds for compiled programs, 5 for Python. The table shows the median.",
+ "reproduce": "node bench/run.js",
+ "machine": {
+  "cpu": "Intel(R) Core(TM) i5-8265U CPU @ 1.60GHz",
+  "threads": 8,
+  "memoryGB": 3.7,
+  "os": "Linux 7.3.8-zen1-1-zen",
+  "date": "2026-12-19"
+ },
+ "tools": {
+  "anvil": "0.1.0010",
+  "cc": "gcc (GCC) 16.2.1 20260810",
+  "g++": "g++ (GCC) 16.2.1 20260810",
+  "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25) (Arch Linux rust 1:1.100.1-1)",
+  "python": "Python 3.14.10",
+  "node": "v26.15.0"
+ },
+ "programs": [
+  {
+   "name": "collatz",
+   "about": "The longest Collatz chain starting below 300,000.",
+   "answer": "230631 442",
+   "results": [
+    {
+     "lang": "Anvil",
+     "build": "anvil build --unchecked (-O3 -march=native, no checks)",
+     "median": 58.5,
+     "min": 53.9,
+     "max": 66.7,
+     "times": [
+      58.5,
+      53.9,
+      54.3,
+      59.6,
+      59.7,
+      61.4,
+      66.7,
+      60.7,
+      55,
+      58,
+      57
+     ]
+    },
+    {
+     "lang": "Anvil, checked",
+     "build": "anvil build (-O3, every check on, portable)",
+     "median": 73.5,
+     "min": 69.3,
+     "max": 77.1,
+     "times": [
+      75.5,
+      72.5,
+      72.4,
+      72.4,
+      74.4,
+      69.3,
+      71,
+      77.1,
+      73.5,
+      73.5,
+      73.6
+     ]
+    },
+    {
+     "lang": "C",
+     "build": "gcc -O3 -march=native",
+     "median": 47.4,
+     "min": 44.8,
+     "max": 55.4,
+     "times": [
+      47,
+      45.3,
+      44.8,
+      55.4,
+      49,
+      50.7,
+      53.7,
+      47.3,
+      47.4,
+      45.1,
+      50.4
+     ]
+    },
+    {
+     "lang": "Rust",
+     "build": "rustc -C opt-level=3 -C target-cpu=native",
+     "median": 34,
+     "min": 32.6,
+     "max": 40.1,
+     "times": [
+      34,
+      38.4,
+      33.2,
+      32.9,
+      34.1,
+      33.2,
+      40.1,
+      33,
+      32.6,
+      40,
+      36.5
+     ]
+    },
+    {
+     "lang": "Python",
+     "build": "python3",
+     "median": 5802,
+     "min": 5548,
+     "max": 7090.7,
+     "times": [
+      7090.7,
+      5679.1,
+      5548,
+      5802,
+      5825.4
+     ]
+    }
+   ]
+  },
+  {
+   "name": "fib",
+   "about": "Naive recursive Fibonacci. Counting the calls keeps compilers from",
+   "answer": "24157817 78176337",
+   "results": [
+    {
+     "lang": "Anvil",
+     "build": "anvil build --unchecked (-O3 -march=native, no checks)",
+     "median": 47.5,
+     "min": 45,
+     "max": 53.2,
+     "times": [
+      47.5,
+      53.2,
+      52.7,
+      45.5,
+      47.2,
+      45,
+      52.8,
+      45.6,
+      49.8,
+      45.2,
+      52.4
+     ]
+    },
+    {
+     "lang": "Anvil, checked",
+     "build": "anvil build (-O3, every check on, portable)",
+     "median": 80.1,
+     "min": 73.6,
+     "max": 100.4,
+     "times": [
+      96.7,
+      80.1,
+      74.7,
+      79.5,
+      84.1,
+      81.1,
+      79.9,
+      73.6,
+      79,
+      81.9,
+      100.4
+     ]
+    },
+    {
+     "lang": "C",
+     "build": "gcc -O3 -march=native",
+     "median": 50.3,
+     "min": 43.6,
+     "max": 52.9,
+     "times": [
+      52.1,
+      49.4,
+      52.9,
+      52.3,
+      46.9,
+      44.5,
+      50.3,
+      51.2,
+      45.4,
+      43.6,
+      52.6
+     ]
+    },
+    {
+     "lang": "Rust",
+     "build": "rustc -C opt-level=3 -C target-cpu=native",
+     "median": 104.1,
+     "min": 95.6,
+     "max": 122.9,
+     "times": [
+      116.5,
+      104.1,
+      95.6,
+      100.6,
+      107.7,
+      106.6,
+      96.6,
+      99.7,
+      103.1,
+      120.6,
+      122.9
+     ]
+    },
+    {
+     "lang": "Python",
+     "build": "python3",
+     "median": 7635.8,
+     "min": 7103.9,
+     "max": 7880.1,
+     "times": [
+      7880.1,
+      7499,
+      7103.9,
+      7852.5,
+      7635.8
+     ]
+    }
+   ]
+  },
+  {
+   "name": "logs",
+   "about": "Web server logs: write 400,000 access-log lines, then parse them back to",
+   "answer": "8 50063 50026 login 1267756782 50448",
+   "results": [
+    {
+     "lang": "Anvil",
+     "build": "anvil build --unchecked (-O3 -march=native, no checks)",
+     "median": 223.2,
+     "min": 200.1,
+     "max": 261.3,
+     "times": [
+      261.3,
+      205.9,
+      214.4,
+      256.8,
+      253.6,
+      202.4,
+      208.3,
+      200.1,
+      223.2,
+      223.9,
+      254.8
+     ]
+    },
+    {
+     "lang": "Anvil, checked",
+     "build": "anvil build (-O3, every check on, portable)",
+     "median": 228,
+     "min": 191.9,
+     "max": 273.4,
+     "times": [
+      236,
+      228,
+      229.9,
+      204.9,
+      220.2,
+      216.7,
+      244.6,
+      191.9,
+      230.5,
+      227.2,
+      273.4
+     ]
+    },
+    {
+     "lang": "C++",
+     "build": "g++ -O3 -march=native",
+     "median": 271.8,
+     "min": 259.6,
+     "max": 297.8,
+     "times": [
+      271.8,
+      259.6,
+      262.1,
+      267.6,
+      297.8,
+      273.7,
+      266.4,
+      283.5,
+      264.1,
+      276.7,
+      280.1
+     ]
+    },
+    {
+     "lang": "Rust",
+     "build": "rustc -C opt-level=3 -C target-cpu=native",
+     "median": 275.3,
+     "min": 257.5,
+     "max": 304.4,
+     "times": [
+      262,
+      257.5,
+      269,
+      276.8,
+      275.3,
+      262.6,
+      266.4,
+      304.4,
+      275.7,
+      297.8,
+      282.7
+     ]
+    },
+    {
+     "lang": "Python",
+     "build": "python3",
+     "median": 1193.5,
+     "min": 1125,
+     "max": 1220.1,
+     "times": [
+      1220.1,
+      1179.2,
+      1125,
+      1193.5,
+      1215.5
+     ]
+    }
+   ]
+  },
+  {
+   "name": "mandelbrot",
+   "about": "Total iterations over a 900 x 600 Mandelbrot grid.",
+   "answer": "25974112",
+   "results": [
+    {
+     "lang": "Anvil",
+     "build": "anvil build --unchecked (-O3 -march=native, no checks)",
+     "median": 93.3,
+     "min": 86,
+     "max": 95.8,
+     "times": [
+      89.6,
+      93.3,
+      94.5,
+      92.4,
+      95.2,
+      91.9,
+      86,
+      95.8,
+      93.3,
+      95.1,
+      92.6
+     ]
+    },
+    {
+     "lang": "Anvil, checked",
+     "build": "anvil build (-O3, every check on, portable)",
+     "median": 99,
+     "min": 91.8,
+     "max": 107.8,
+     "times": [
+      98.4,
+      97.7,
+      99,
+      102,
+      105.4,
+      91.8,
+      97.9,
+      104.2,
+      97.6,
+      107.8,
+      102.4
+     ]
+    },
+    {
+     "lang": "C",
+     "build": "gcc -O3 -march=native",
+     "median": 94.5,
+     "min": 88.1,
+     "max": 101.2,
+     "times": [
+      94.6,
+      89.2,
+      89.8,
+      88.6,
+      97,
+      88.6,
+      88.1,
+      98,
+      96,
+      101.2,
+      94.5
+     ]
+    },
+    {
+     "lang": "Rust",
+     "build": "rustc -C opt-level=3 -C target-cpu=native",
+     "median": 97.2,
+     "min": 90.6,
+     "max": 123.6,
+     "times": [
+      123.6,
+      95.8,
+      97.4,
+      97.2,
+      101.1,
+      90.6,
+      94.9,
+      97,
+      94.4,
+      103.3,
+      100.6
+     ]
+    },
+    {
+     "lang": "Python",
+     "build": "python3",
+     "median": 11495.7,
+     "min": 11241.1,
+     "max": 12081.1,
+     "times": [
+      12081.1,
+      11241.1,
+      11504,
+      11309.6,
+      11495.7
+     ]
+    }
+   ]
+  },
+  {
+   "name": "nbody",
+   "about": "Physics: simulate the four outer planets and the Sun for 1,000,000 steps",
+   "answer": "-0.169075164\n-0.169086185",
+   "results": [
+    {
+     "lang": "Anvil",
+     "build": "anvil build --unchecked (-O3 -march=native, no checks)",
+     "median": 63.2,
+     "min": 56.1,
+     "max": 66.2,
+     "times": [
+      56.7,
+      58.2,
+      56.1,
+      64.5,
+      63.8,
+      62.6,
+      58.1,
+      63.2,
+      63.2,
+      64.4,
+      66.2
+     ]
+    },
+    {
+     "lang": "Anvil, checked",
+     "build": "anvil build (-O3, every check on, portable)",
+     "median": 75.1,
+     "min": 68.8,
+     "max": 92.9,
+     "times": [
+      92.9,
+      70.6,
+      75.1,
+      77,
+      72.7,
+      69.3,
+      76.4,
+      74.3,
+      68.8,
+      76.4,
+      82.5
+     ]
+    },
+    {
+     "lang": "C",
+     "build": "gcc -O3 -march=native",
+     "median": 53.5,
+     "min": 47.2,
+     "max": 71.4,
+     "times": [
+      47.2,
+      71.4,
+      52.7,
+      48.3,
+      49.7,
+      55.5,
+      48.5,
+      57.9,
+      53.5,
+      55.8,
+      56.5
+     ]
+    },
+    {
+     "lang": "Rust",
+     "build": "rustc -C opt-level=3 -C target-cpu=native",
+     "median": 57,
+     "min": 54.5,
+     "max": 62.3,
+     "times": [
+      61.6,
+      59.8,
+      57,
+      62.3,
+      62.3,
+      54.5,
+      59.4,
+      56.4,
+      54.5,
+      55.9,
+      56.3
+     ]
+    },
+    {
+     "lang": "Python",
+     "build": "python3",
+     "median": 7785.9,
+     "min": 7376.3,
+     "max": 7970.7,
+     "times": [
+      7783,
+      7376.3,
+      7970.7,
+      7785.9,
+      7864.2
+     ]
+    }
+   ]
+  },
+  {
+   "name": "orders",
+   "about": "Sales report: create 1,000,000 orders, total the revenue per customer and",
+   "answer": "15156639334 15156 454 6470495 2709 4369 4522 17",
+   "results": [
+    {
+     "lang": "Anvil",
+     "build": "anvil build --unchecked (-O3 -march=native, no checks)",
+     "median": 107.9,
+     "min": 86.1,
+     "max": 129.7,
+     "times": [
+      104.9,
+      112,
+      129.7,
+      86.1,
+      101.9,
+      106.5,
+      112.6,
+      107.9,
+      105.8,
+      125.6,
+      109.6
+     ]
+    },
+    {
+     "lang": "Anvil, checked",
+     "build": "anvil build (-O3, every check on, portable)",
+     "median": 107.7,
+     "min": 90.8,
+     "max": 151.6,
+     "times": [
+      107.7,
+      104.4,
+      109.1,
+      120.7,
+      94.6,
+      108.2,
+      106.9,
+      103.7,
+      90.8,
+      151.6,
+      112.1
+     ]
+    },
+    {
+     "lang": "C++",
+     "build": "g++ -O3 -march=native",
+     "median": 52.2,
+     "min": 38.6,
+     "max": 71.1,
+     "times": [
+      56.5,
+      45.9,
+      62.9,
+      52.2,
+      41.1,
+      71.1,
+      40.2,
+      53,
+      38.6,
+      40.2,
+      65
+     ]
+    },
+    {
+     "lang": "Rust",
+     "build": "rustc -C opt-level=3 -C target-cpu=native",
+     "median": 41.7,
+     "min": 39,
+     "max": 62.6,
+     "times": [
+      39.4,
+      41.7,
+      39,
+      48.3,
+      62.6,
+      39.5,
+      40.4,
+      40.3,
+      54.7,
+      51.3,
+      41.7
+     ]
+    },
+    {
+     "lang": "Python",
+     "build": "python3",
+     "median": 1959.2,
+     "min": 1855.1,
+     "max": 2031.5,
+     "times": [
+      2031.5,
+      1868.4,
+      1975.1,
+      1855.1,
+      1959.2
+     ]
+    }
+   ]
+  },
+  {
+   "name": "sieve",
+   "about": "Count the primes below twenty million (sieve of Eratosthenes).",
+   "answer": "1270607",
+   "results": [
+    {
+     "lang": "Anvil",
+     "build": "anvil build --unchecked (-O3 -march=native, no checks)",
+     "median": 251.3,
+     "min": 219.7,
+     "max": 290.5,
+     "times": [
+      246.8,
+      267.4,
+      243.9,
+      260.9,
+      263.5,
+      222.5,
+      219.7,
+      268.9,
+      248.4,
+      251.3,
+      290.5
+     ]
+    },
+    {
+     "lang": "Anvil, checked",
+     "build": "anvil build (-O3, every check on, portable)",
+     "median": 256.6,
+     "min": 192.6,
+     "max": 297.5,
+     "times": [
+      267,
+      192.7,
+      277.5,
+      245.8,
+      256.6,
+      223.5,
+      192.6,
+      297.5,
+      268.4,
+      266.8,
+      204.6
+     ]
+    },
+    {
+     "lang": "C",
+     "build": "gcc -O3 -march=native",
+     "median": 253.2,
+     "min": 218.5,
+     "max": 295.2,
+     "times": [
+      281.3,
+      221.2,
+      253.2,
+      218.5,
+      228.3,
+      264.4,
+      250.9,
+      244.5,
+      266.5,
+      295.2,
+      269.6
+     ]
+    },
+    {
+     "lang": "Rust",
+     "build": "rustc -C opt-level=3 -C target-cpu=native",
+     "median": 246.4,
+     "min": 219.3,
+     "max": 289.8,
+     "times": [
+      289.8,
+      263.6,
+      239.6,
+      246.4,
+      244.9,
+      269.1,
+      245.8,
+      242.7,
+      219.3,
+      283.3,
+      264.9
+     ]
+    },
+    {
+     "lang": "Python",
+     "build": "python3",
+     "median": 5161.1,
+     "min": 5091.6,
+     "max": 5351.8,
+     "times": [
+      5306.7,
+      5091.6,
+      5161.1,
+      5351.8,
+      5107.3
+     ]
+    }
+   ]
+  },
+  {
+   "name": "words",
+   "about": "Count 2 million made-up words in a hash map.",
+   "answer": "200 9978",
+   "results": [
+    {
+     "lang": "Anvil",
+     "build": "anvil build --unchecked (-O3 -march=native, no checks)",
+     "median": 202.8,
+     "min": 194.3,
+     "max": 215,
+     "times": [
+      211.3,
+      194.3,
+      203.8,
+      204.2,
+      200,
+      194.7,
+      200.2,
+      202.8,
+      204.4,
+      198.1,
+      215
+     ]
+    },
+    {
+     "lang": "Anvil, checked",
+     "build": "anvil build (-O3, every check on, portable)",
+     "median": 213.5,
+     "min": 182.4,
+     "max": 272.2,
+     "times": [
+      272.2,
+      214.3,
+      196.7,
+      213.5,
+      214,
+      194.3,
+      182.4,
+      209.1,
+      263.4,
+      217.5,
+      202.8
+     ]
+    },
+    {
+     "lang": "C++",
+     "build": "g++ -O3 -march=native",
+     "median": 104.7,
+     "min": 95.7,
+     "max": 186,
+     "times": [
+      100.3,
+      186,
+      104.7,
+      109.5,
+      95.7,
+      99.1,
+      95.7,
+      105.9,
+      113.2,
+      117.5,
+      100.7
+     ]
+    },
+    {
+     "lang": "Rust",
+     "build": "rustc -C opt-level=3 -C target-cpu=native",
+     "median": 177,
+     "min": 161,
+     "max": 191,
+     "times": [
+      172.1,
+      177,
+      179.7,
+      161,
+      168.3,
+      178.9,
+      165.6,
+      171.7,
+      191,
+      190,
+      178.7
+     ]
+    },
+    {
+     "lang": "Python",
+     "build": "python3",
+     "median": 1475.9,
+     "min": 1388.8,
+     "max": 1571.1,
+     "times": [
+      1532,
+      1443.3,
+      1571.1,
+      1475.9,
+      1388.8
+     ]
+    }
+   ]
+  }
+ ]
+}

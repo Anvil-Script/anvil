@@ -1,5 +1,5 @@
--- Count the primes below five million (sieve of Eratosthenes).
-let N = 5_000_000
+-- Count the primes below twenty million (sieve of Eratosthenes).
+let N = 20_000_000
 var is_prime = [true] * (N + 1)
 is_prime[0] = false
 is_prime[1] = false

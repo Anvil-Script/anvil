@@ -3,7 +3,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 int main(void) {
-  const int64_t N = 5000000;
+  const int64_t N = 20000000;
   bool *is_prime = malloc(N + 1);
   for (int64_t i = 0; i <= N; i++) is_prime[i] = true;
   is_prime[0] = is_prime[1] = false;

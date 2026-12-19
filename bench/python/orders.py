@@ -5,7 +5,7 @@ class Order:
 
 orders = []
 x = 7
-for _ in range(300_000):
+for _ in range(1_000_000):
     x = (x * 1103515245 + 12345) % 2147483648
     orders.append(Order(x % 5000, (x // 5000) % 200, 1 + x % 5, 99 + (x // 13) % 9900))
 

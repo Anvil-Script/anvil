@@ -40,6 +40,6 @@ fn main() {
     for p in b.iter() { px += p.vx * p.mass; py += p.vy * p.mass; pz += p.vz * p.mass; }
     b[0].vx = -px / SOLAR_MASS; b[0].vy = -py / SOLAR_MASS; b[0].vz = -pz / SOLAR_MASS;
     println!("{:.9}", energy(&b));
-    for _ in 0..300_000 { advance(&mut b, 0.01); }
+    for _ in 0..1_000_000 { advance(&mut b, 0.01); }
     println!("{:.9}", energy(&b));
 }

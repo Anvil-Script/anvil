@@ -58,6 +58,6 @@ sun.vx = -px / SOLAR_MASS
 sun.vy = -py / SOLAR_MASS
 sun.vz = -pz / SOLAR_MASS
 print(f"{energy(bodies):.9f}")
-for _ in range(300_000):
+for _ in range(1_000_000):
     advance(bodies, 0.01)
 print(f"{energy(bodies):.9f}")
