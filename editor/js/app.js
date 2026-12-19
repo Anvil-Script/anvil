@@ -23,6 +23,7 @@ import { FilesView } from './files.js';
 import { SearchView } from './search.js';
 import { FindBar } from './find.js';
 import { GitView, lineChanges } from './git.js';
+import { Debugger } from './debug.js';
 import { prune, show } from '/src/types.js';
 
 const config = window.ANVIL_CONFIG || { token: '', version: '?' };
@@ -151,6 +152,9 @@ const code = new CodeEditor($('code-host'), {
   },
   onUndo: () => undo(),
   onRedo: () => redo(),
+  onGutter: (line) => {
+    if (state.doc.kind === 'anvil') toggleBreakpoint(mainPath(state.doc), line);
+  },
 });
 
 // find and replace in the open file
@@ -169,7 +173,8 @@ code.input.addEventListener('click', (e) => {
 
 const consoleView = new OutputConsole($('panel-output'), {
   onInput: (text) => {
-    if (state.run) api(`/api/run/${state.run.id}/input`, { text }).catch(() => {});
+    if (debug.active) debug.input(text);
+    else if (state.run) api(`/api/run/${state.run.id}/input`, { text }).catch(() => {});
   },
   onLine: (line) => revealLine(line),
 });
@@ -981,6 +986,7 @@ function activate(doc, { focus = false } = {}) {
   }
   files.setActive(relPath(doc.path));
   code.setMarks('occ', null);
+  code.setBand(pausedAt && samePath(pausedAt.path, mainPath(doc)) ? pausedAt.line : 0, 'paused');
   if (find.visible) find.update(false);
   saveSession();
   onDocShown(doc);
@@ -1716,6 +1722,7 @@ function setRunning(on) {
 async function run() {
   if (state.doc.kind !== 'anvil') return toast(state.doc.kind === 'none' ? 'Open an .anvil file to run it' : `${state.name} is not an Anvil program`, 'error');
   if (state.run) await stop();
+  if (debug.active) debug.stop(true);
   // the program runs from the editor, but the files it uses are read from disk
   if (settings.saveBeforeRun) for (const d of docs) if (d !== state.doc && d.path && isDirty(d)) await save({ doc: d, quiet: true });
   showPanel('output');
@@ -1815,6 +1822,7 @@ function handleEvent(ev, runInfo) {
 }
 
 async function stop() {
+  if (debug.active) return debug.stop();
   const r = state.run;
   if (!r) return;
   // the UI stops at once; closing the event stream also makes the server kill the program
@@ -2082,6 +2090,37 @@ function setupKeys() {
         return;
       }
     }
+    // debugging: F5, F9, F10, F11 (F11 is full screen when not debugging)
+    if (!mod && !e.altKey) {
+      if (e.key === 'F5') {
+        e.preventDefault();
+        if (e.shiftKey) debug.stop();
+        else if (debug.active) debug.resume();
+        else debug.start();
+        return;
+      }
+      if (e.key === 'F9' && inCodeView && state.doc.kind === 'anvil') {
+        e.preventDefault();
+        toggleBreakpoint(mainPath(state.doc), lineOf(code.input.selectionStart));
+        return;
+      }
+      if (debug.active && e.key === 'F10') {
+        e.preventDefault();
+        debug.stepOver();
+        return;
+      }
+      if (debug.active && e.key === 'F11') {
+        e.preventDefault();
+        if (e.shiftKey) debug.stepOut();
+        else debug.stepInto();
+        return;
+      }
+    }
+    if (mod && e.shiftKey && e.key === 'F5') {
+      e.preventDefault();
+      if (debug.active) debug.restart();
+      return;
+    }
     if (e.key === 'F3' && find.visible) {
       e.preventDefault();
       find.step(e.shiftKey ? -1 : 1);
@@ -2225,7 +2264,13 @@ function commandList() {
     cmd('Code', 'Go to a function, type or test…', goToScope, { keys: 'Ctrl+Shift+O', when: anvil }),
     cmd('Code', 'Add a node', () => openNodePalette(), { keys: 'Space', icon: 'plus', when: anvil }),
     cmd('Run', 'Run', run, { keys: 'Ctrl+Enter', icon: 'play', when: anvil }),
-    cmd('Run', 'Stop', stop, { icon: 'stop', when: !!state.run }),
+    cmd('Run', 'Stop', stop, { icon: 'stop', when: !!state.run || debug.active }),
+    cmd('Run', 'Start debugging', () => debug.start(), { keys: 'F5', icon: 'bug', when: anvil && !debug.active }),
+    cmd('Run', 'Continue', () => debug.resume(), { keys: 'F5', icon: 'continue', when: debug.active }),
+    cmd('Run', 'Step over', () => debug.stepOver(), { keys: 'F10', icon: 'step-over', when: debug.active }),
+    cmd('Run', 'Step into', () => debug.stepInto(), { keys: 'F11', icon: 'step-into', when: debug.active }),
+    cmd('Run', 'Step out', () => debug.stepOut(), { keys: 'Shift+F11', icon: 'step-out', when: debug.active }),
+    cmd('Run', 'Toggle a breakpoint on this line', () => toggleBreakpoint(mainPath(state.doc), lineOf(code.input.selectionStart)), { keys: 'F9', when: anvil }),
     cmd('Run', 'Clear the output', () => consoleView.clear(), { icon: 'clear' }),
     cmd('View', 'Files', () => showSide('files'), { keys: 'Ctrl+Shift+E', icon: 'files' }),
     cmd('View', 'Search', () => showSide('search'), { keys: 'Ctrl+Shift+F', icon: 'search' }),
@@ -2466,7 +2511,97 @@ listeners.workspace.push(() => {
   git.refresh();
 });
 
+// ---- breakpoints and the debugger ----
+
+// file path -> Map(line -> {off}); unsaved files use the path they would have in the folder
+const breakpoints = new Map(Object.entries(prefs.breakpoints || {}).map(([p, list]) => [p, new Map(list.map((b) => [b.line, { off: !!b.off }]))]));
+function saveBreakpoints() {
+  prefs.breakpoints = Object.fromEntries([...breakpoints].filter(([, m]) => m.size).map(([p, m]) => [p, [...m].map(([line, b]) => ({ line, off: b.off }))]));
+  savePrefs();
+}
+function breakpointList() {
+  return [...breakpoints].flatMap(([path, m]) => [...m].map(([line, b]) => ({ path, line, off: b.off }))).sort((a, b) => (a.path === b.path ? a.line - b.line : a.path.localeCompare(b.path)));
+}
+/** how: 'toggle', 'on', 'off' or 'remove' */
+function toggleBreakpoint(path, line, how = 'toggle') {
+  let m = breakpoints.get(path);
+  if (!m) breakpoints.set(path, (m = new Map()));
+  if (how === 'remove' || (how === 'toggle' && m.has(line))) m.delete(line);
+  else m.set(line, { off: how === 'off' });
+  if (!m.size) breakpoints.delete(path);
+  saveBreakpoints();
+  applyGutter();
+  debug.syncBreakpoints();
+  debug.render();
+}
+
+let pausedAt = null; // {path, line}
+gutterSources.push(() => {
+  const key = mainPath(state.doc);
+  const m = breakpoints.get(key);
+  const out = m ? [...m].map(([line, b]) => ({ line, cls: b.off ? 'bp-off' : 'bp', title: b.off ? 'Breakpoint (off)' : 'Breakpoint' })) : [];
+  if (pausedAt && samePath(pausedAt.path, key)) out.push({ line: pausedAt.line, cls: 'paused', title: 'Paused here' });
+  return out;
+});
+
+async function showPaused(at, reason) {
+  pausedAt = at;
+  if (!at) {
+    code.setBand(0);
+    applyGutter();
+    return;
+  }
+  if (!samePath(at.path, mainPath(state.doc))) await openFile(at.path, { focus: false });
+  if (layout.side !== 'debug' || !layout.sidebar) showSide('debug', { focus: false });
+  if (viewMode() === 'graph') toggleLayout('code');
+  const start = offsetOfLine(at.line);
+  code.setBand(at.line, reason === 'error' ? 'error' : reason === 'frame' ? 'frame' : 'paused');
+  code.reveal(start, start, { focus: false, flash: false });
+  applyGutter();
+}
+
+const debug = new Debugger($('debug-body'), {
+  token: config.token,
+  console: consoleView,
+  prepare: async () => {
+    if (state.doc.kind !== 'anvil') {
+      toast('Open an .anvil file to debug it', 'error');
+      return null;
+    }
+    const main = mainPath(state.doc);
+    const loaded = await composeAt(main, state.source);
+    if (!loaded || loaded.error) {
+      toast(loaded && loaded.error ? `${loaded.error.file || state.name}: ${loaded.error.message}` : 'The files this program uses could not be read', 'error');
+      return null;
+    }
+    showPanel('output');
+    const lines = loaded.src.split('\n');
+    return { name: state.name, main, src: loaded.src, files: loaded.files, program: loaded.program, lines, lineCount: lines.length };
+  },
+  fileOfLine: (job, line) => {
+    let f = job.files[0];
+    for (const x of job.files) if (line >= x.startLine) f = x;
+    return { path: f.path, line: line - f.startLine + 1 };
+  },
+  lineOf: (job, path, line) => {
+    const f = job.files.find((x) => samePath(x.path, path));
+    return f ? f.startLine + line - 1 : 0;
+  },
+  breakpoints: breakpointList,
+  toggleBreakpoint,
+  showPaused,
+  open: async (path, line) => {
+    const doc = samePath(path, mainPath(state.doc)) ? state.doc : await openFile(path, { focus: true });
+    if (doc) revealLine(line);
+  },
+  onState: (on) => {
+    setRunning(on);
+    setRunStatus(on ? 'Debugging' : '');
+  },
+});
+
 const sideViews = {
+  debug: { shown: () => debug.render() },
   git: { shown: (focus) => git.show(focus) },
   files: { shown: (focus) => focus && files.list.focus() },
   search: { shown: (focus) => search.shown(focus, selectedText()), within: (dir) => search.within(dir) },

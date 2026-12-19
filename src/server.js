@@ -126,7 +126,8 @@ export async function startEditor({ file = null, folder = null, open = true, por
 
   const send = (res, status, body, type = 'application/json; charset=utf-8') => {
     const data = typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body);
-    res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+    // cross-origin isolated: the debugger pauses a program with shared memory
+    res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp', 'Cross-Origin-Resource-Policy': 'same-origin' });
     res.end(data);
   };
 

@@ -29,10 +29,13 @@ export class CodeEditor {
     this.layer = h('pre.code-layer');
     this.current = h('div.code-current');
     this.input = h('textarea.code-input', { spellcheck: false, autocapitalize: 'off', autocomplete: 'off', wrap: 'off', 'aria-label': 'Source code' });
-    this.scroll = h('div.code-scroll', this.current, this.layer, this.input);
+    this.band = h('div.code-band', { hidden: true }); // a whole line marked: where the debugger stopped
+    this.bandLine = 0;
+    this.scroll = h('div.code-scroll', this.band, this.current, this.layer, this.input);
     this.root = h('div.code-editor', this.gutter, this.scroll);
     this.hover = null;
     host.append(this.root);
+    this.root.classList.add('lang-anvil');
 
     this.input.addEventListener('input', () => {
       this.changed('typing');
@@ -86,6 +89,7 @@ export class CodeEditor {
   }
 
   setLanguage(language) {
+    this.root.classList.toggle('lang-anvil', language === 'anvil');
     if (language === this.language) return;
     this.language = language;
     this.bar.hide();
@@ -228,6 +232,15 @@ export class CodeEditor {
     const line = this.cursorLine || 1;
     this.current.style.top = `${PAD_TOP + (line - 1) * LINE - this.input.scrollTop}px`;
     this.current.hidden = document.activeElement !== this.input && !this.keepCurrent;
+    if (this.bandLine) this.band.style.top = `${PAD_TOP + (this.bandLine - 1) * LINE - this.input.scrollTop}px`;
+  }
+
+  /** marks a whole line (0 for none) with a class, like `paused` or `paused-error` */
+  setBand(line, cls = '') {
+    this.bandLine = line;
+    this.band.hidden = !line;
+    this.band.className = 'code-band' + (cls ? ' ' + cls : '');
+    this.placeCurrent();
   }
 
   /** select a range and bring it into view */

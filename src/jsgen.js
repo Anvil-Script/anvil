@@ -738,8 +738,12 @@ class JSGen {
     const body = [];
     this.stmts(inst.body, body, '  ');
     const out = [`function ${inst.cname}(${params.join(', ')}) {`];
-    if (this.options.debug) out.push(`  $enter(${str(inst.name || inst.cname)}, () => ({ ${this.frameVars(inst.params, inst.locals, !!inst.thing)} }));`, '  try {');
+    // the locals first: the debugger's frame reads them
     out.push(...this.locals(inst.locals, '  '));
+    if (this.options.debug) {
+      const name = inst.thing ? `${inst.thing.name}.${inst.name}` : inst.name || inst.cname;
+      out.push(`  $enter(${str(name)}, () => ({ ${this.frameVars(inst.params, inst.locals, inst.thing)} }));`, '  try {');
+    }
     out.push(...body);
     if (this.options.debug) out.push('  } finally { $leave(); }');
     out.push('}');
@@ -747,10 +751,10 @@ class JSGen {
   }
 
   /** for the debugger: the variables a frame shows, by their Anvil names */
-  frameVars(params, locals, hasSelf) {
+  frameVars(params, locals, owner) {
     const named = [...params, ...locals].filter((v) => v.name && !v.name.startsWith('$'));
     const parts = named.map((v) => `${str(v.name)}: [${this.d(v.type)}, () => ${v.cname}]`);
-    if (hasSelf) parts.unshift(`self: [null, () => me]`);
+    if (owner) parts.unshift(`self: [${this.d({ k: owner.kind === 'enum' ? 'enum' : 'thing', info: owner })}, () => me]`);
     return parts.join(', ');
   }
 
@@ -796,7 +800,7 @@ class JSGen {
       main.push(...this.locals(ir.mainLocals, ''));
       for (const g of own) main.push(`let ${g.cname} = ${this.zero(g.type)};`);
       for (const g of shared) main.push(`let ${g.cname} = ${this.empty(g.type)};`);
-      if (this.options.debug) main.push(`$enter("main", () => ({ ${this.frameVars([], [...ir.mainLocals, ...ir.globals.map((g) => ({ ...g, name: g.name || g.cname.replace(/^g_/, '') }))], false)} }));`);
+      if (this.options.debug) main.push(`$enter("main", () => ({ ${this.frameVars([], [...ir.mainLocals, ...ir.globals.map((g) => ({ ...g, name: g.name || g.cname.replace(/^g_/, '') }))], null)} }));`);
       this.stmts(ir.main, main, '');
       program = main;
     }

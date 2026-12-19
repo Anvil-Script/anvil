@@ -418,6 +418,8 @@ export function createRuntime(io) {
     if (lineBuffered || outBuf.length > 32768) flush();
   };
   const crash = (line, message) => {
+    // the debugger stops here, with the program's variables still there
+    if (io.onCrash) io.onCrash(line, message);
     throw new AnvCrash(line, message);
   };
   R.flush = flush;

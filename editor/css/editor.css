@@ -962,3 +962,43 @@ span.tree-chevron { display: inline-block; }
 .diff-row.add .diff-sign { color: var(--ok); }
 .diff-row.del { background: rgba(240, 100, 109, 0.12); }
 .diff-row.del .diff-sign { color: var(--danger); }
+
+/* ---- the debugger ---- */
+
+.code-editor.lang-anvil .code-gutter .ln { cursor: pointer; }
+.code-editor.lang-anvil .code-gutter .ln:not(.bp):not(.bp-off):hover::before {
+  content: ''; position: absolute; left: 5px; top: 5px; width: 10px; height: 10px; border-radius: 50%; background: var(--danger); opacity: 0.3;
+}
+.paused-line { background: rgba(224, 176, 79, 0.16); box-shadow: 0 0 0 1px rgba(224, 176, 79, 0.25); }
+.paused-error { background: var(--danger-bg); box-shadow: 0 0 0 1px rgba(240, 100, 109, 0.35); }
+.debug { display: flex; flex-direction: column; min-height: 0; padding-bottom: 12px; }
+.debug-start { display: grid; gap: 8px; padding: 4px 12px 12px; justify-items: stretch; }
+.debug-start .btn { justify-content: center; }
+.debug-help { margin: 4px 0 0; color: var(--fg-2); font-size: 12px; line-height: 1.5; }
+.debug-help code { font-family: var(--font-code); font-size: 11.5px; color: var(--fg-1); }
+.debug-bar { display: flex; align-items: center; gap: 2px; padding: 2px 10px 8px 10px; }
+.debug-state { margin-left: 6px; color: var(--fg-2); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.debug-error { display: flex; gap: 6px; align-items: flex-start; margin: 0 10px 8px; padding: 6px 8px; border-radius: 6px; background: var(--danger-bg); color: var(--fg-0); font-size: 12px; }
+.debug-error svg.icon { color: var(--danger); width: 14px; height: 14px; margin-top: 1px; }
+.debug-section { margin-top: 4px; }
+.git-section.static { cursor: default; }
+.git-section.static:hover { background: none; }
+.debug-var { display: flex; align-items: center; gap: 5px; min-height: 22px; padding-right: 10px; font: 12px var(--font-code); white-space: nowrap; cursor: default; }
+.debug-var:hover { background: var(--bg-3); }
+.dv-name { color: var(--sx-field); flex: none; }
+.dv-type { color: var(--fg-3); font-size: 11px; flex: none; }
+.dv-value { color: var(--fg-0); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.debug-frame { display: flex; align-items: center; gap: 8px; width: 100%; height: 24px; padding: 0 10px 0 26px; border: 0; background: transparent; color: var(--fg-1); font-size: 12.5px; cursor: pointer; text-align: left; }
+.debug-frame:hover { background: var(--bg-3); }
+.debug-frame.active { background: var(--accent-bg); color: var(--fg-0); }
+.df-name { font-family: var(--font-code); font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+.df-at { margin-left: auto; color: var(--fg-3); font-size: 11px; white-space: nowrap; }
+.debug-bp { display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px 0 26px; }
+.debug-bp input { accent-color: var(--danger); margin: 0; }
+.debug-bp-name { flex: 1; border: 0; background: none; padding: 0; color: var(--fg-1); font: 12px var(--font-code); text-align: left; cursor: pointer; }
+.debug-bp-name:hover { color: var(--fg-0); text-decoration: underline; }
+
+.code-band { position: absolute; left: 0; right: 0; height: 20px; pointer-events: none; }
+.code-band.paused { background: rgba(224, 176, 79, 0.14); box-shadow: inset 3px 0 0 var(--warn); }
+.code-band.frame { background: rgba(130, 182, 255, 0.1); box-shadow: inset 3px 0 0 var(--sx-fn); }
+.code-band.error { background: var(--danger-bg); box-shadow: inset 3px 0 0 var(--danger); }
