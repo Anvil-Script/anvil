@@ -1679,13 +1679,18 @@ static void show_${m}(AnvSB *sb, ${M} *v) {
       // only what functions and tests can see: the rest of the top level doesn't run under test
       this.block((ir.globalInits || []).filter((g) => g.global && g.global.shared), inits, '  ');
       out.push(...inits);
+      // ANVIL_TEST_FROM skips the tests before an index, ANVIL_TEST_ONLY runs one (Anvil IDE's test runner)
+      out.push('  const char *test_from = getenv("ANVIL_TEST_FROM"), *test_only = getenv("ANVIL_TEST_ONLY");');
+      out.push('  int from = test_from ? atoi(test_from) : 0, only = test_only ? atoi(test_only) : -1, ran = 0;');
       ir.tests.forEach((t, i) => {
         const name = cString(t.name);
-        out.push(`  anv_sb_lit(&anv_out, "test "); anv_sb_add(&anv_out, ${name.c}, ${name.len}); anv_sb_lit(&anv_out, " ... "); anv_out_flush();`);
-        out.push(`  anv_test_${i}();`);
-        out.push(`  anv_sb_lit(&anv_out, "ok"); anv_out_line_end();`);
+        out.push(`  if (${i} >= from && (only < 0 || only == ${i})) {`);
+        out.push(`    anv_sb_lit(&anv_out, "test "); anv_sb_add(&anv_out, ${name.c}, ${name.len}); anv_sb_lit(&anv_out, " ... "); anv_out_flush();`);
+        out.push(`    anv_test_${i}();`);
+        out.push(`    anv_sb_lit(&anv_out, "ok"); anv_out_line_end(); ran++;`);
+        out.push('  }');
       });
-      out.push(`  anv_sb_lit(&anv_out, "${ir.tests.length} test${ir.tests.length === 1 ? '' : 's'} passed"); anv_out_line_end();`);
+      out.push('  anv_sb_int(&anv_out, ran); if (ran == 1) anv_sb_lit(&anv_out, " test passed"); else anv_sb_lit(&anv_out, " tests passed"); anv_out_line_end();');
     } else {
       out.push(...main);
     }

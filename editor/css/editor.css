@@ -1002,3 +1002,32 @@ span.tree-chevron { display: inline-block; }
 .code-band.paused { background: rgba(224, 176, 79, 0.14); box-shadow: inset 3px 0 0 var(--warn); }
 .code-band.frame { background: rgba(130, 182, 255, 0.1); box-shadow: inset 3px 0 0 var(--sx-fn); }
 .code-band.error { background: var(--danger-bg); box-shadow: inset 3px 0 0 var(--danger); }
+
+/* ---- tests ---- */
+
+.tests { display: flex; flex-direction: column; min-height: 0; padding-bottom: 12px; }
+.tests-summary { padding: 2px 14px 8px; color: var(--fg-2); font-size: 11.5px; }
+.tests-example { margin: 0; padding: 8px 10px; border-radius: 6px; background: var(--bg-0); color: var(--fg-1); font: 12px var(--font-code); }
+.test-file, .test-row { display: flex; align-items: center; gap: 5px; height: 24px; padding: 0 6px 0 6px; color: var(--fg-1); font-size: 12.5px; cursor: pointer; white-space: nowrap; }
+.test-row { padding-left: 26px; }
+.test-file:hover, .test-row:hover { background: var(--bg-3); color: var(--fg-0); }
+.test-name { overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
+.test-file .test-name { font-family: var(--font-code); font-size: 12px; }
+.test-ms { color: var(--fg-3); font-size: 11px; }
+.test-run { visibility: hidden; }
+.test-file:hover .test-run, .test-row:hover .test-run { visibility: visible; }
+.test-mark { display: grid; place-items: center; width: 16px; height: 16px; flex: none; }
+.test-mark svg.icon { width: 13px; height: 13px; stroke-width: 2.2; }
+.test-mark.pass { color: var(--ok); }
+.test-mark.fail { color: var(--danger); }
+.test-mark.skipped { color: var(--fg-3); }
+.test-mark.none { color: var(--fg-3); }
+.test-mark.none svg.icon { width: 7px; height: 7px; }
+.test-mark.running { color: var(--accent); }
+.test-mark.running svg.icon { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.test-failure {
+  display: block; width: calc(100% - 52px); margin: 0 10px 4px 42px; padding: 4px 8px; border: 0; border-left: 2px solid var(--danger); border-radius: 0 4px 4px 0;
+  background: var(--danger-bg); color: var(--fg-0); font: 11.5px var(--font-code); text-align: left; cursor: pointer; white-space: normal;
+}
+.test-output { margin: 0; padding: 12px 16px; max-height: 60vh; overflow: auto; background: var(--bg-0); color: var(--fg-1); font: 12px/1.5 var(--font-code); white-space: pre-wrap; }

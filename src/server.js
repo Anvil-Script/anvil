@@ -465,6 +465,13 @@ export async function startEditor({ file = null, folder = null, open = true, por
       }
       case 'POST /api/run':
         return send(res, 200, await startRun(await readBody(req)));
+      case 'POST /api/test': {
+        const { runTests } = await import('./testrun.js');
+        const body = await readBody(req);
+        const file = workspace.path(body.path, { inside: false });
+        const source = typeof body.source === 'string' ? body.source : readSource(file);
+        return send(res, 200, await runTests({ file, source, packages: packagesFor(file).packages, only: body.only || null }));
+      }
       case 'GET /api/update': {
         const { checkForUpdate } = await import('./updater.js');
         const fresh = url.searchParams.get('fresh') === '1';

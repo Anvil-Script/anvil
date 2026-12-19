@@ -24,6 +24,7 @@ import { SearchView } from './search.js';
 import { FindBar } from './find.js';
 import { GitView, lineChanges } from './git.js';
 import { Debugger } from './debug.js';
+import { TestsView } from './tests.js';
 import { prune, show } from '/src/types.js';
 
 const config = window.ANVIL_CONFIG || { token: '', version: '?' };
@@ -2266,6 +2267,7 @@ function commandList() {
     cmd('Run', 'Run', run, { keys: 'Ctrl+Enter', icon: 'play', when: anvil }),
     cmd('Run', 'Stop', stop, { icon: 'stop', when: !!state.run || debug.active }),
     cmd('Run', 'Start debugging', () => debug.start(), { keys: 'F5', icon: 'bug', when: anvil && !debug.active }),
+    cmd('Run', 'Run all tests', () => { showSide('tests'); testsView.runAll(); }, { icon: 'test' }),
     cmd('Run', 'Continue', () => debug.resume(), { keys: 'F5', icon: 'continue', when: debug.active }),
     cmd('Run', 'Step over', () => debug.stepOver(), { keys: 'F10', icon: 'step-over', when: debug.active }),
     cmd('Run', 'Step into', () => debug.stepInto(), { keys: 'F11', icon: 'step-into', when: debug.active }),
@@ -2600,7 +2602,35 @@ const debug = new Debugger($('debug-body'), {
   },
 });
 
+// ---- tests ----
+
+const testsView = new TestsView($('tests-body'), $('tests-actions'), {
+  api,
+  files: async () => {
+    try {
+      return (await api('/api/files')).files;
+    } catch {
+      return [];
+    }
+  },
+  text: (path) => textOfFile(path),
+  abs: (rel) => absPath(rel),
+  rel: (abs) => relPath(abs),
+  // an open file's tests run as they are on screen
+  source: (path) => (findDoc(path) ? findDoc(path).source : undefined),
+  open: async (path, line) => {
+    const doc = samePath(path, mainPath(state.doc)) ? state.doc : await openFile(path, { focus: true });
+    if (doc) revealLine(line);
+  },
+  badge: (n) => setBadge('tests', n),
+  beforeRun: async () => {
+    if (settings.saveBeforeRun) for (const d of docs) if (d.path && isDirty(d)) await save({ doc: d, quiet: true });
+  },
+});
+listeners.saved.push((doc) => doc.path && testsView.rescanFile(doc.path, doc.source));
+
 const sideViews = {
+  tests: { shown: () => testsView.show() },
   debug: { shown: () => debug.render() },
   git: { shown: (focus) => git.show(focus) },
   files: { shown: (focus) => focus && files.list.focus() },
