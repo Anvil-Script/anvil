@@ -20,6 +20,7 @@
 <link rel="stylesheet" href="play.css">
 <script>
   document.documentElement.classList.add('js');
+  if (new URLSearchParams(location.search).has('embed')) document.documentElement.classList.add('embed');
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('still');
   // A running program can wait for typed input only on a cross-origin isolated
   // page; sw.js adds the headers for that. The first visit reloads once.
@@ -44,11 +45,11 @@
       <span>Anvil</span>
     </a>
     <nav class="nav" aria-label="Site">
-      <a href="../#language">Language</a>
+      <a href="../#program">Language</a>
+      <a href="../benchmarks/">Benchmarks</a>
       <a href="../#ide">Anvil IDE</a>
       <a href="./" aria-current="true">Playground</a>
-      <a href="../#download">Download</a>
-      <a href="https://github.com/Anvil-Script/anvil/blob/main/docs/guide.md">Guide</a>
+      <a href="../changelog/">Changes</a>
     </nav>
     <div class="header-actions">
       <a class="icon-link" href="https://github.com/Anvil-Script/anvil" aria-label="Anvil on GitHub">

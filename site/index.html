@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Anvil: a readable language that compiles to native code</title>
-<meta name="description" content="Anvil is a statically typed programming language that reads like Python and compiles to native code through C. Anvil IDE edits programs as code and as a node graph.">
+<title>Anvil: a typed language that compiles to native code</title>
+<meta name="description" content="Anvil is a statically typed programming language. It reads like Python, checks types before a program runs, and compiles to native code through C. Benchmarks, compiler messages, examples and downloads.">
 <meta name="theme-color" content="#ffffff">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Anvil">
@@ -22,21 +22,20 @@
 </script>
 </head>
 <body>
-<div class="progress" aria-hidden="true"></div>
+<a class="skip" href="#program">Skip to the first program</a>
 
 <header class="site-header">
   <div class="wrap header-row">
-    <a class="brand" href="#top" aria-label="Anvil, back to the top">
+    <a class="brand" href="./" aria-label="Anvil home page">
       <svg viewBox="135 568 1411 858" aria-hidden="true"><path fill-rule="evenodd" d="M422 569H1310V962H422Z M477 626L572 663V683L477 720V702L546 673L477 646Z M591 725H695V744H591Z"/><path d="M135 646H373V884Z"/><path d="M1358 656L1546 765L1358 873Z"/><path d="M652 1010H1106V1060C1106 1080 1102 1174 1189 1245H569C656 1174 652 1080 652 1060Z"/><path d="M325 1295H1422V1426H325Z"/></svg>
       <span>Anvil</span>
     </a>
     <nav class="nav" aria-label="Sections">
-      <a href="#language">Language</a>
+      <a href="#program">Language</a>
+      <a href="#speed">Benchmarks</a>
       <a href="#ide">Anvil IDE</a>
-      <a href="#benchmarks">Benchmarks</a>
       <a href="play/">Playground</a>
-      <a href="#download">Download</a>
-      <a href="https://github.com/Anvil-Script/anvil/blob/main/docs/guide.md">Guide</a>
+      <a href="#changes">Changes</a>
     </nav>
     <div class="header-actions">
       <a class="icon-link" href="https://github.com/Anvil-Script/anvil" aria-label="Anvil on GitHub">
@@ -48,349 +47,299 @@
 </header>
 
 <main id="top">
-  <!-- hero -->
+
+  <!-- the language in one paragraph, then the first program -->
   <section class="hero" aria-labelledby="hero-title">
-    <div class="hero-bg" aria-hidden="true"></div>
-    <div class="hero-spot" aria-hidden="true"></div>
     <div class="wrap hero-grid">
       <div class="hero-copy">
-        <a class="pill reveal" href="#download"><span class="pill-tag">0.1.0010</span><span>Now on macOS and Windows</span><svg class="arrow-r" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></a>
-        <h1 id="hero-title"><span class="line"><span style="--i:0">Reads like Python.</span></span><span class="line"><span style="--i:1">Runs like C.</span></span></h1>
-        <p class="lead reveal" style="--d:3">Anvil is a statically typed language that compiles to native code. Types are inferred and checked before your program runs.</p>
-        <div class="actions reveal" style="--d:4">
-          <a class="btn primary" id="hero-download" href="https://github.com/Anvil-Script/anvil/releases/latest/download/anvil-linux-x86_64.tar.gz"><span id="hero-download-text">Download for Linux</span><svg class="arrow-d" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M4 9l4 4 4-4"/></svg></a>
-          <a class="btn" href="play/">Try it in your browser<svg class="arrow-r" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></a>
+        <h1 id="hero-title">Anvil</h1>
+        <p class="lead">A statically typed programming language. It reads like Python, checks types before a program runs, and compiles to native code through C.</p>
+        <dl class="facts">
+          <div><dt>Version</dt><dd data-version><!--@version--></dd></div>
+          <div><dt>License</dt><dd>Apache 2.0</dd></div>
+          <div><dt>Runs on</dt><dd>Linux, macOS, Windows</dd></div>
+          <div><dt>Compiles to</dt><dd>C, then a native executable</dd></div>
+        </dl>
+        <div class="actions">
+          <a class="btn primary" id="hero-download" href="#download"><span id="hero-download-text">Download</span></a>
+          <a class="btn" href="play/">Open the playground</a>
         </div>
-        <p class="hero-meta reveal" style="--d:5"><span>Version <span data-version>0.1.0010</span></span><span>Linux, macOS, Windows</span><span>Apache 2.0</span></p>
       </div>
-      <div class="term reveal" style="--d:2" role="img" aria-label="A terminal: anvil run shop.anvil prints 2 items, 8.33; anvil build --release shop.anvil writes the program shop; ./shop prints 2 items, 8.33.">
-        <div class="term-bar"><i></i><i></i><i></i><span>~/shop</span></div>
-<pre class="term-body" aria-hidden="true"><span class="p">$</span> anvil run shop.anvil
-<span class="o">2 items, 8.33</span>
-<span class="p">$</span> anvil build --release shop.anvil
-<span class="o">    Finished release build: shop</span>
-<span class="p">$</span> ./shop
-<span class="o">2 items, 8.33</span></pre>
+      <figure class="pipeline" aria-label="A line of shop.anvil, the C the compiler makes from it, and what the built program prints">
+        <div class="layer l1"><b>shop.anvil</b><code><!--@hero-anvil--></code></div>
+        <div class="layer l2"><b>C, made by the compiler</b><code><!--@hero-c--></code></div>
+        <div class="layer l3"><b>the built program</b><code><!--@hero-run--></code></div>
+      </figure>
+    </div>
+  </section>
+
+  <section id="program" class="story c-blue" aria-labelledby="program-title">
+    <div class="wrap">
+      <p class="label">1 · A program</p>
+      <h2 id="program-title">shop.anvil, <!--@shop-lines--> lines</h2>
+      <p class="intro">The whole of <code>examples/shop.anvil</code>, as it is in the repository. Scroll to read it part by part.</p>
+    </div>
+    <div class="wrap story-grid">
+      <div class="stage" id="shop-stage" data-step="0">
+        <div class="window tilt">
+          <div class="window-bar"><i></i><i></i><i></i><span>examples/shop.anvil</span></div>
+          <pre class="code lines"><code><!--@shop-code--></code></pre>
+          <div class="window-out">
+            <div class="window-bar dark"><span>$ anvil run shop.anvil</span></div>
+            <pre class="term"><code><!--@shop-output--></code></pre>
+          </div>
+        </div>
+      </div>
+      <ol class="steps" aria-label="Reading shop.anvil">
+        <li class="step" data-step="1" data-lines="3-8">
+          <h3>Records and methods <span class="where">lines 3–8</span></h3>
+          <p><code>type</code> declares a record. Each field has a type; <code>qty</code> has a default. <code>total</code> is a method, written on one line with <code>=</code>, so its value is the expression.</p>
+        </li>
+        <li class="step" data-step="2" data-lines="10-19">
+          <h3>Enums with data, and match <span class="where">lines 10–19</span></h3>
+          <p>An <code>enum</code> variant can carry values. A <code>match</code> over an enum must name every variant; leaving one out is a compile error, not a crash at run time.</p>
+        </li>
+        <li class="step" data-step="3" data-lines="21-24">
+          <h3>Pipelines and formatting <span class="where">lines 21–24</span></h3>
+          <p><code>|&gt;</code> passes a value along. <code>map(.total())</code> calls the method on each item and <code>sum</code> adds the results. <code>{subtotal:.2}</code> puts a value in a string with two decimals.</p>
+        </li>
+        <li class="step" data-step="4" data-lines="26-30">
+          <h3>Variables and loops <span class="where">lines 26–30</span></h3>
+          <p><code>var</code> can change and <code>let</code> cannot. Arguments can be named. <code>1..=3</code> includes 3; <code>1..3</code> would stop at 2.</p>
+        </li>
+        <li class="step" data-step="5" data-lines="out">
+          <h3>The output</h3>
+          <p><code>anvil run</code> compiles the program to C, builds it with the system's C compiler and runs it. The text under the code is what it printed when this page was built.</p>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <section id="compare" class="c-violet" aria-labelledby="compare-title">
+    <div class="wrap">
+      <p class="label">2 · Side by side</p>
+      <h2 id="compare-title">The same program in Anvil, Python and C++</h2>
+      <p class="intro"><!--@compare-about--> Taken from the benchmark suite; all three print the same answer (<code><!--@compare-answer--></code>). Line counts leave out comments and blank lines; times are medians from the benchmarks below.</p>
+    </div>
+    <div class="wrap cmp-grid"><!--@compare--></div>
+  </section>
+
+  <section id="speed" class="c-green" aria-labelledby="speed-title">
+    <div class="wrap">
+      <p class="label">3 · Benchmarks</p>
+      <h2 id="speed-title">Time relative to C and C++</h2>
+      <p class="intro">Eight programs, each written in Anvil, C or C++, Rust and Python. 1 means as fast as the C or C++ version; lower is faster. Python is far off this scale, so its factor is written at the end of each row.</p>
+      <div class="chart-card">
+        <div class="legend"><!--@bench-legend--></div>
+        <div class="chart"><!--@bench-chart--></div>
+        <p class="chart-summary"><!--@bench-summary--></p>
+        <p class="chart-note">Measured on <!--@bench-machine-->. <a href="benchmarks/">Every time, the method, the builds and how to measure again</a></p>
       </div>
     </div>
   </section>
 
-  <div class="marquee" aria-hidden="true">
-    <div class="marquee-track">
-      <span>Compiles to C</span><span>Types inferred</span><span>Bounds and overflow checks</span><span>C libraries with extern</span><span>Packages and lock files</span><span>Language server</span><span>Graph and code editor</span><span>Linux, macOS and Windows</span><span>Apache 2.0</span>
-      <span>Compiles to C</span><span>Types inferred</span><span>Bounds and overflow checks</span><span>C libraries with extern</span><span>Packages and lock files</span><span>Language server</span><span>Graph and code editor</span><span>Linux, macOS and Windows</span><span>Apache 2.0</span>
-    </div>
-  </div>
-
-  <!-- language -->
-  <section id="language" aria-labelledby="language-title">
+  <section id="errors" class="c-red" aria-labelledby="errors-title">
     <div class="wrap">
-      <div class="eyebrow reveal"><b>01</b>The language</div>
-      <h2 id="language-title" class="reveal" style="--d:1">Familiar to read. Strict where it counts.</h2>
-      <p class="intro reveal" style="--d:2">Blocks are indentation and types are inferred. Records, enums, pipelines and tests are part of the language. The compiler turns a program into C, then into a native executable.</p>
+      <p class="label">4 · Compiler messages</p>
+      <h2 id="errors-title">What the compiler says about mistakes</h2>
+      <p class="intro">Each message below was produced by the compiler when this page was built. A message names the line and column, points at the code and often says how to fix it.</p>
+    </div>
+    <div class="wrap err-grid"><!--@errors--></div>
+    <div class="wrap">
+      <figure class="err-case wide">
+        <figcaption>At run time: an index past the end of a list</figcaption>
+        <div class="err-pair">
+          <pre class="code err-src"><code><!--@crash-code--></code></pre>
+          <pre class="term err-out"><code><!--@crash-output--></code></pre>
+        </div>
+        <p class="note">Index, overflow, division and <code>none</code> checks are on in normal builds. <code>anvil build --release</code> drops the overflow checks; <code>--unchecked</code> drops all of them.</p>
+      </figure>
+    </div>
+  </section>
 
-      <div class="tabs reveal" role="tablist" aria-label="Examples" style="--d:3">
-        <span class="tab-ind" aria-hidden="true"></span>
-        <button class="tab" role="tab" id="tab-types" aria-controls="panel-types" aria-selected="true">Types</button>
-        <button class="tab" role="tab" id="tab-pipes" aria-controls="panel-pipes" aria-selected="false" tabindex="-1">Pipelines</button>
-        <button class="tab" role="tab" id="tab-c" aria-controls="panel-c" aria-selected="false" tabindex="-1">C libraries</button>
-        <button class="tab" role="tab" id="tab-tests" aria-controls="panel-tests" aria-selected="false" tabindex="-1">Tests</button>
+  <section id="c" class="c-orange" aria-labelledby="c-title">
+    <div class="wrap c-grid">
+      <div>
+        <p class="label">5 · C libraries</p>
+        <h2 id="c-title">Calling C functions</h2>
+        <p class="intro">An <code>extern</code> block names a C header, the libraries to link and the functions to use. Anvil checks the calls like any other, and converts values at the boundary.</p>
+        <table class="types">
+          <caption>Types that cross into C</caption>
+          <tbody>
+            <tr><th scope="row"><code>int</code>, <code>float</code>, <code>bool</code></th><td><code>int64_t</code>, <code>double</code>, <code>bool</code></td></tr>
+            <tr><th scope="row"><code>str</code></th><td><code>const char *</code>, copied both ways</td></tr>
+            <tr><th scope="row"><code>cptr</code></th><td>an opaque pointer</td></tr>
+            <tr><th scope="row"><code>c_int</code>, <code>c_long</code>, <code>c_size</code>, …</th><td>the C integer types, and <code>c_int8</code> to <code>c_uint64</code></td></tr>
+            <tr><th scope="row"><code>pkg "name"</code></th><td>compiler flags from pkg-config</td></tr>
+          </tbody>
+        </table>
       </div>
-
-      <div class="panels reveal" style="--d:4">
-        <div class="panel" role="tabpanel" id="panel-types" aria-labelledby="tab-types">
-          <div class="code">
-            <div class="code-bar"><span>shop.anvil</span><span>anvil run shop.anvil</span></div>
-<pre class="src">-- a type with a default and a one-line method
-type Item
-    name: str
-    price: float
-    qty: int = 1
-
-    fn total(self) -&gt; float = self.price * self.qty
-
-enum Discount
-    None
-    Percent(rate: float)
-
-fn apply(d: Discount, value: float) -&gt; float
-    match d
-        None =&gt; value
-        Percent(rate) =&gt; value * (1.0 - rate)
-
-let cart = [Item("pen", 1.5, qty: 4), Item("notebook", 3.25)]
-let subtotal = cart |&gt; map(.total()) |&gt; sum
-print("{cart.len} items, {apply(Percent(0.1), subtotal):.2}")</pre>
-            <div class="code-out"><span>Output</span><pre>2 items, 8.33</pre></div>
-          </div>
-          <div class="panel-copy">
-            <h3>Records and enums</h3>
-            <p>A type holds fields, defaults and methods. Enum variants can carry data, and a <code>match</code> must cover every variant, or the program does not compile.</p>
-            <ul class="ticks"><li>Fields are typed; locals are inferred</li><li>Named arguments and defaults</li><li><code>"{x:.2}"</code> formats values inside strings</li></ul>
-          </div>
-        </div>
-
-        <div class="panel" role="tabpanel" id="panel-pipes" aria-labelledby="tab-pipes" hidden>
-          <div class="code">
-            <div class="code-bar"><span>scores.anvil</span><span>anvil run scores.anvil</span></div>
-<pre class="src">let scores = [("ada", 91), ("alan", 78), ("grace", 88), ("linus", 64)]
-
-let passed = scores
-    |&gt; filter(s =&gt; s[1] &gt;= 70)
-    |&gt; sort_by(s =&gt; -s[1])
-    |&gt; map(s =&gt; "{s[0]} ({s[1]})")
-
-let average = (scores |&gt; map(s =&gt; s[1]) |&gt; sum) as float / scores.len
-print(passed |&gt; join(", "))
-print("average {average:.2}")</pre>
-            <div class="code-out"><span>Output</span><pre>ada (91), grace (88), alan (78)
-average 80.25</pre></div>
-          </div>
-          <div class="panel-copy">
-            <h3>Pipelines</h3>
-            <p><code>|&gt;</code> passes a value through a series of steps. Lambdas passed to <code>map</code>, <code>filter</code> and the other list functions compile to plain loops.</p>
-            <ul class="ticks"><li>Tuples, lists, maps and sets</li><li>Closures over values that do not change</li><li><code>.field</code> as a short lambda</li></ul>
-          </div>
-        </div>
-
-        <div class="panel" role="tabpanel" id="panel-c" aria-labelledby="tab-c" hidden>
-          <div class="code">
-            <div class="code-bar"><span>cmath.anvil</span><span>anvil run cmath.anvil</span></div>
-<pre class="src">-- call C directly: declare the functions, link the library
-extern "math.h"
-    link "m"
-    fn cbrt(x: float) -&gt; float
-    fn hypot(x: c_double, y: c_double) -&gt; c_double
-
-print(cbrt(27.0), hypot(3.0, 4.0))</pre>
-            <div class="code-out"><span>Output</span><pre>3.0 5.0</pre></div>
-          </div>
-          <div class="panel-copy">
-            <h3>C libraries</h3>
-            <p>Name the header, the library and the functions in an <code>extern</code> block, then call them like any other function. No wrapper code to write.</p>
-            <ul class="ticks"><li><code>pkg</code> reads flags from pkg-config</li><li>C integer and float types, opaque pointers</li><li>Strings are copied in both directions</li></ul>
-          </div>
-        </div>
-
-        <div class="panel" role="tabpanel" id="panel-tests" aria-labelledby="tab-tests" hidden>
-          <div class="code">
-            <div class="code-bar"><span>slug.anvil</span><span>anvil test slug.anvil</span></div>
-<pre class="src">fn slugify(title: str) -&gt; str
-    title.lower().split() |&gt; join("-")
-
-test "slugify"
-    assert slugify("Hello World") == "hello-world"
-    assert slugify("  Anvil   IDE ") == "anvil-ide"</pre>
-            <div class="code-out"><span>Output</span><pre>test slugify ... ok
-1 test passed</pre></div>
-          </div>
-          <div class="panel-copy">
-            <h3>Tests</h3>
-            <p><code>test</code> blocks sit next to the code they check. <code>anvil test</code> runs them; normal builds leave them out.</p>
-            <ul class="ticks"><li><code>assert</code> with an optional message</li><li>Failures report the line</li><li>Works across a whole project</li></ul>
-          </div>
-        </div>
-      </div>
-
-      <div class="features">
-        <div class="feature reveal"><span class="num">01</span><h3>Native code</h3><p>Compiled through C with optimisation on. Bounds and overflow checks stay on unless you ask for <code>--unchecked</code>.</p></div>
-        <div class="feature reveal" style="--d:1"><span class="num">02</span><h3>Inferred types</h3><p>Write types where they help readers. The checker works out the rest.</p></div>
-        <div class="feature reveal" style="--d:2"><span class="num">03</span><h3>Packages</h3><p><code>anvil init</code>, <code>anvil add</code>, a manifest and a lock file. Packages come from git.</p></div>
-        <div class="feature reveal" style="--d:3"><span class="num">04</span><h3>Any editor</h3><p>A language server, with setup for VS Code, Neovim, Helix, Emacs and others.</p></div>
-      </div>
-
-      <div class="errors">
-        <div class="reveal">
-          <h3>Errors say what to do.</h3>
-          <p>Mistakes are reported with the file, line and column, the code underlined and a suggested fix. When a running program fails, for example on an index out of range, it reports the line as well.</p>
-        </div>
-        <div class="code reveal" style="--d:1">
-<pre class="err"><b>error</b>: mismatched types: expected `int`, found `str`
-  --&gt; shop.anvil:12:14
-   |
-12 | let n: int = "x"
-   |              <b>^^^</b>
-  <b>help</b>: convert with `as int`</pre>
-        </div>
+      <div class="window tilt-r">
+        <div class="window-bar"><i></i><i></i><i></i><span>cmath.anvil</span></div>
+        <pre class="code"><code><!--@extern-code--></code></pre>
+        <div class="window-out"><div class="window-bar dark"><span>$ anvil run cmath.anvil</span></div><pre class="term"><code><!--@extern-output--></code></pre></div>
       </div>
     </div>
   </section>
 
-  <!-- ide -->
-  <section id="ide" class="dark" aria-labelledby="ide-title">
+  <section id="editors" class="c-teal" aria-labelledby="editors-title">
     <div class="wrap">
-      <div class="eyebrow reveal"><b>02</b>Anvil IDE</div>
-      <h2 id="ide-title" class="reveal" style="--d:1">One program, two views.</h2>
-      <p class="intro reveal" style="--d:2">Anvil IDE shows a program as a node graph and as code, side by side, and keeps them in step as you edit either one. It runs as a native desktop app and tells you when a new version is out.</p>
-      <div class="shot-wrap">
-        <div class="shot">
-          <img src="assets/ide.webp" srcset="assets/ide.webp 1440w, assets/ide@2x.webp 2880w" sizes="(min-width: 1220px) 1160px, 100vw" width="1440" height="900" alt="Anvil IDE with a program shown as a node graph on the left and as code on the right, an outline of its functions and types, and the program's output below.">
+      <p class="label">6 · Editors</p>
+      <h2 id="editors-title">Editor support</h2>
+      <p class="intro"><code>anvil lsp</code> is a language server. Any editor that speaks the Language Server Protocol gets the features in the first row; the setup for each editor is in <a href="https://github.com/Anvil-Script/anvil/blob/main/docs/editors.md">docs/editors.md</a>.</p>
+      <div class="lsp">
+        <span>Errors while typing</span><span>Types on hover</span><span>Go to definition</span><span>Completion</span><span>Formatting</span><span>Outline</span>
+      </div>
+      <ul class="editor-grid">
+        <li class="ok"><b>VS Code</b><span>extension in <code>editors/vscode</code>; also VSCodium</span></li>
+        <li class="ok"><b>Neovim</b><span>plugin in <code>editors/vim</code> starts the server</span></li>
+        <li class="ok"><b>Helix</b><span>an entry in <code>languages.toml</code></span></li>
+        <li class="ok"><b>Emacs</b><span>eglot</span></li>
+        <li class="ok"><b>JetBrains IDEs</b><span>the LSP4IJ plugin</span></li>
+        <li class="ok"><b>Sublime Text</b><span>the LSP package</span></li>
+        <li class="ok"><b>Kate</b><span>LSP client settings</span></li>
+        <li class="part"><b>Vim</b><span>colours and indentation only, no language server</span></li>
+        <li class="no"><b>Zed</b><span>not yet: Zed needs a tree-sitter grammar, which Anvil does not have</span></li>
+      </ul>
+      <p class="note">Find references and rename across files are in Anvil IDE only; the language server does not offer them yet.</p>
+    </div>
+  </section>
+
+  <section id="ide" class="tour c-indigo" aria-labelledby="ide-title">
+    <div class="wrap">
+      <p class="label">7 · Anvil IDE</p>
+      <h2 id="ide-title">Anvil IDE</h2>
+      <p class="intro">The editor that comes with every download. It shows a program as code and as a graph of nodes, and both edit the same text. These pictures are from the current version.</p>
+    </div>
+    <div class="wrap tour-grid">
+      <div class="tour-stage" id="tour-stage" data-step="1">
+        <div class="screen">
+          <img src="assets/tour-graph.webp" alt="Anvil IDE with a program shown as a graph of nodes beside its code" width="1440" height="900" data-step="1" loading="lazy" decoding="async">
+          <img src="assets/tour-debug.webp" alt="The debugger stopped at a breakpoint, with the variables and call stack in the sidebar" width="1440" height="900" data-step="2" loading="lazy" decoding="async">
+          <img src="assets/tour-git.webp" alt="The Source control view with changed files and a diff" width="1440" height="900" data-step="3" loading="lazy" decoding="async">
+          <img src="assets/tour-tests.webp" alt="The Tests view with passed and failed tests" width="1440" height="900" data-step="4" loading="lazy" decoding="async">
+          <img src="assets/tour-terminal.webp" alt="A terminal in the bottom panel" width="1440" height="900" data-step="5" loading="lazy" decoding="async">
+          <img src="assets/tour-search.webp" alt="Search results across files, and a list of references" width="1440" height="900" data-step="6" loading="lazy" decoding="async">
         </div>
       </div>
-      <div class="ide-grid">
-        <div class="reveal"><span class="num">01</span><h3>Graph and code</h3><p>Typed wires for data, a clear path for control flow, and one undo history for both views.</p></div>
-        <div class="reveal" style="--d:1"><span class="num">02</span><h3>Your layout</h3><p>Every panel can be hidden, and the layout is remembered between sessions.</p></div>
-        <div class="reveal" style="--d:2"><span class="num">03</span><h3>Run and check</h3><p>Output, input and errors in one panel, each error linked to its line.</p></div>
-        <div class="reveal" style="--d:3"><span class="num">04</span><h3>Agents</h3><p>Optional AI agents that explain, review and edit the program, using your own Claude account.</p></div>
+      <ol class="steps tour-steps">
+        <li class="step" data-step="1"><h3>Code and graph</h3><p>Each function is a graph of nodes beside its code. Editing either one changes the other. Every panel can be hidden.</p></li>
+        <li class="step" data-step="2"><h3>Debugger</h3><p>Breakpoints on line numbers, stepping with F10, F11 and Shift+F11, variables you can open, and the call stack. A runtime error stops the program where it happened.</p></li>
+        <li class="step" data-step="3"><h3>Source control</h3><p>Changes and staged changes, a diff for each file, commits, branches, pull and push. Changed lines are marked beside the code.</p></li>
+        <li class="step" data-step="4"><h3>Tests</h3><p>Every <code>test</code> block in the folder, run all at once, by file or one at a time. A failure shows its message and the line.</p></li>
+        <li class="step" data-step="5"><h3>Terminal</h3><p>Shells in the project folder, in the bottom panel (Ctrl+`).</p></li>
+        <li class="step" data-step="6"><h3>Search and rename</h3><p>Find and replace in every file, go to definition (F12), find references (Shift+F12) and rename (F2) across the project.</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <section id="limits" class="c-amber" aria-labelledby="limits-title">
+    <div class="wrap">
+      <p class="label">8 · Limits</p>
+      <h2 id="limits-title">What Anvil does not do yet</h2>
+      <p class="intro">Anvil is young: its first release was in December 2026, and the language may still change before 1.0. Known gaps:</p>
+      <ul class="limits">
+        <li><b>No threads.</b> A program runs on one thread; there is no <code>async</code> either.</li>
+        <li><b>No generic types of your own.</b> Functions without parameter types work with any types they are called with, but a <code>type</code> cannot take type parameters.</li>
+        <li><b>A small standard library.</b> Files, text, maths, time, random numbers and the terminal. No networking, JSON or regular expressions yet; C libraries fill the gap through <code>extern</code>.</li>
+        <li><b>Packages come from git.</b> <code>anvil add owner/repo</code> fetches a repository at a tag. There is no package registry.</li>
+        <li><b>A C compiler is needed.</b> On Linux, gcc or clang; on macOS, Apple's Command Line Tools. The Windows download includes one.</li>
+        <li><b>Memory is garbage collected</b> by the Boehm collector, which scans conservatively. Programs do not free memory themselves.</li>
+        <li><b>The playground and the debugger run JavaScript.</b> They give the same output as native builds but run slower, and cannot call C libraries or <code>shell()</code>.</li>
+        <li><b>The Windows terminal in Anvil IDE</b> runs <code>cmd.exe</code> without a pseudo-terminal, so full-screen programs do not work there.</li>
+        <li><b>Hash maps are slower than in C++.</b> The two benchmarks built on maps, <code>orders</code> and <code>words</code>, take about twice as long as their C++ versions.</li>
+        <li><b>Builds go through a C compiler.</b> The first build on a computer also builds Anvil's runtime library: 2 to 3 seconds on the benchmark laptop. After that a 30-line program builds in about a quarter of a second, and an unchanged one starts from a cache.</li>
+        <li><b>Downloads are for x86-64</b> on Linux and Windows. macOS has one download for Apple silicon and Intel.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="try" class="c-pink" aria-labelledby="try-title">
+    <div class="wrap try-grid">
+      <div>
+        <p class="label">9 · Playground</p>
+        <h2 id="try-title">Try it without installing</h2>
+        <p class="intro">The playground compiles programs to JavaScript and runs them in the browser. It marks mistakes while you type and asks for input below the output.</p>
+        <p><a class="btn primary" href="play/">Open the playground</a></p>
+      </div>
+      <div class="window tilt-l embed">
+        <iframe src="play/?embed=1#example=fizzbuzz" title="The Anvil playground with the fizzbuzz example" loading="lazy"></iframe>
       </div>
     </div>
   </section>
 
-  <!-- benchmarks -->
-  <section id="benchmarks" aria-labelledby="bench-title">
+  <section id="examples" class="c-cyan" aria-labelledby="examples-title">
     <div class="wrap">
-      <div class="eyebrow reveal"><b>03</b>Benchmarks</div>
-      <h2 id="bench-title" class="reveal" style="--d:1">Close to C and Rust. Far ahead of Python.</h2>
-      <p class="intro reveal" style="--d:2">The same programs written in Anvil, C or C++, Rust and Python. Every version prints the same answer. Lower is better.</p>
+      <p class="label">10 · Examples</p>
+      <h2 id="examples-title">The example programs</h2>
+      <p class="intro">Every program in <code>examples/</code>, with what it printed when this page was built. Typed input is shown in grey.</p>
+      <div class="ex-grid"><!--@examples--></div>
+    </div>
+  </section>
 
-      <div class="bench-bar reveal" style="--d:3">
-        <div class="seg" role="group" aria-label="Anvil's safety checks">
-          <span class="seg-label">Anvil's safety checks</span>
-          <button type="button" class="seg-btn" data-checks="off" aria-pressed="true">Off</button>
-          <button type="button" class="seg-btn" data-checks="on" aria-pressed="false">On</button>
+  <section id="download" class="c-blue" aria-labelledby="download-title">
+    <div class="wrap">
+      <p class="label">11 · Download</p>
+      <h2 id="download-title">Download Anvil <span data-version><!--@version--></span></h2>
+      <p class="intro">Each download has the language, Anvil IDE and its desktop app. They check for new releases and install them, verified against the release's SHA-256 checksums.</p>
+      <div class="tabs os-tabs" role="tablist" aria-label="Operating system">
+        <button class="tab" role="tab" id="os-linux" aria-controls="dl-linux" aria-selected="true" data-os="linux">Linux</button>
+        <button class="tab" role="tab" id="os-macos" aria-controls="dl-macos" aria-selected="false" tabindex="-1" data-os="macos">macOS</button>
+        <button class="tab" role="tab" id="os-windows" aria-controls="dl-windows" aria-selected="false" tabindex="-1" data-os="windows">Windows</button>
+      </div>
+      <div class="os-panel" role="tabpanel" id="dl-linux" aria-labelledby="os-linux">
+        <div class="dl-row">
+          <a class="btn primary big" href="https://github.com/Anvil-Script/anvil/releases/latest/download/anvil-linux-x86_64.tar.gz">anvil-linux-x86_64.tar.gz</a>
+          <span class="dl-size" data-size="anvil-linux-x86_64.tar.gz"></span>
         </div>
-        <p class="seg-note" id="checks-note">Built with <code>--unchecked</code>, without safety checks, like the C programs.</p>
+        <pre class="cmd"><code>tar -xzf anvil-linux-x86_64.tar.gz
+cd anvil-*/ &amp;&amp; ./install.sh</code></pre>
+        <p class="needs">Needs Node.js 20 or newer and gcc or clang. GTK 4 and WebKitGTK 6.0 for the desktop window; without them Anvil IDE opens in the browser.</p>
       </div>
-
-      <div class="stats reveal" style="--d:3">
-        <div class="stat"><div class="n" id="stat-python">—</div><div class="l">faster than Python 3, across eight programs</div></div>
-        <div class="stat"><div class="n" id="stat-c">—</div><div class="l">Anvil's time compared with C/C++, from best to worst case</div></div>
-        <div class="stat"><div class="n" id="stat-checks">—</div><div class="l">the most the safety checks added to any program</div></div>
+      <div class="os-panel" role="tabpanel" id="dl-macos" aria-labelledby="os-macos" hidden>
+        <div class="dl-row">
+          <a class="btn primary big" href="https://github.com/Anvil-Script/anvil/releases/latest/download/anvil-macos-universal.dmg">anvil-macos-universal.dmg</a>
+          <span class="dl-size" data-size="anvil-macos-universal.dmg"></span>
+        </div>
+        <p class="needs">macOS 11 or later, Apple silicon or Intel. Open the disk image and drag Anvil IDE into Applications. Needs Apple's Command Line Tools: <code>xcode-select --install</code>. The app is signed and notarized by Apple.</p>
       </div>
-
-      <div class="group-title reveal">Everyday work</div>
-      <div class="charts" id="charts-real"></div>
-      <div class="group-title reveal">Classic algorithms</div>
-      <div class="charts" id="charts-classic"></div>
-
-      <details class="reveal">
-        <summary>All results as a table</summary>
-        <div class="table-wrap"><table id="table"></table></div>
-      </details>
-      <div class="method">
-        <p>Best of nine runs on an Intel Core i5-8265U laptop. With checks off, Anvil is built with <code>--unchecked</code> and compiled with -O3 for the machine it runs on. With checks on, it uses the default build: bounds, overflow, <code>none</code> and division checks, each reporting its line, compiled to run on any x86-64 machine. C and C++ use gcc and g++ -O2, Rust uses rustc -O (which keeps its own bounds checks), and Python is CPython 3.</p>
-        <p>The C, C++ and Rust versions are written the way most people would write them, not tuned by hand. In the log test, for example, they copy each piece of text they split, while Anvil's strings share memory. The programs and the runner are in <a href="https://github.com/Anvil-Script/anvil/tree/main/bench">bench/</a>.</p>
+      <div class="os-panel" role="tabpanel" id="dl-windows" aria-labelledby="os-windows" hidden>
+        <div class="dl-row">
+          <a class="btn primary big" href="https://github.com/Anvil-Script/anvil/releases/latest/download/anvil-windows-x86_64-setup.exe">anvil-windows-x86_64-setup.exe</a>
+          <span class="dl-size" data-size="anvil-windows-x86_64-setup.exe"></span>
+        </div>
+        <p class="needs">Windows 10 or 11, x86-64. Installs for the current user, without administrator rights. Node.js and a C compiler (LLVM-MinGW) are included.</p>
+      </div>
+      <div class="dl-more">
+        <p><b>The language alone</b>, without Anvil IDE: <a href="https://github.com/Anvil-Script/anvil/releases/latest/download/anvil-lang.tar.gz">anvil-lang.tar.gz</a> (Linux and macOS; needs Node.js and a C compiler).</p>
+        <p><b>Check a download</b>: <a href="https://github.com/Anvil-Script/anvil/releases/latest/download/SHA256SUMS">SHA256SUMS</a>, then <code>sha256sum --check --ignore-missing SHA256SUMS</code>.</p>
+        <p><b>From source</b>: <code>git clone https://github.com/Anvil-Script/anvil.git</code>, then <code>./install.sh</code>. <a href="https://github.com/Anvil-Script/anvil/releases">All releases</a></p>
       </div>
     </div>
   </section>
 
-  <!-- download -->
-  <section id="download" aria-labelledby="download-title">
+  <section id="changes" class="c-gray" aria-labelledby="changes-title">
     <div class="wrap">
-      <div class="eyebrow reveal"><b>04</b>Download</div>
-      <h2 id="download-title" class="reveal" style="--d:1">Download Anvil.</h2>
-      <p class="intro reveal" style="--d:2">For Linux, macOS and Windows. Each download has the language, Anvil IDE and its desktop app. To try the language first, use the <a href="play/">playground</a>; it needs no install.</p>
-
-      <div class="dl-grid">
-        <article class="dl-main reveal" style="--d:3">
-          <div class="tabs os-tabs" role="tablist" aria-label="Operating system">
-            <span class="tab-ind" aria-hidden="true"></span>
-            <button class="tab" role="tab" id="os-linux" aria-controls="dl-linux" aria-selected="true" data-os="linux">Linux</button>
-            <button class="tab" role="tab" id="os-macos" aria-controls="dl-macos" aria-selected="false" tabindex="-1" data-os="macos">macOS</button>
-            <button class="tab" role="tab" id="os-windows" aria-controls="dl-windows" aria-selected="false" tabindex="-1" data-os="windows">Windows</button>
-          </div>
-
-          <div class="os-panel" role="tabpanel" id="dl-linux" aria-labelledby="os-linux">
-            <h3>Anvil IDE for Linux</h3>
-            <p class="dl-meta"><span>Version <b data-version>0.1.0010</b></span><span data-size-wrap hidden><b data-size="anvil-linux-x86_64.tar.gz"></b></span><span>x86-64</span></p>
-            <div class="dl-actions">
-              <a class="btn primary big" href="https://github.com/Anvil-Script/anvil/releases/latest/download/anvil-linux-x86_64.tar.gz">Download<svg class="arrow-d" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M4 9l4 4 4-4"/></svg></a>
-              <a class="text-link" href="https://github.com/Anvil-Script/anvil/releases/latest/download/SHA256SUMS">SHA-256 checksums</a>
-              <a class="text-link" href="https://github.com/Anvil-Script/anvil/releases">All releases</a>
-            </div>
-            <ol class="steps">
-              <li>
-                <h4>Install</h4>
-                <div class="cmd"><pre id="install-linux">tar -xzf anvil-linux-x86_64.tar.gz
-cd anvil-*/
-./install.sh</pre><button type="button" class="copy" data-copy="install-linux">Copy</button></div>
-                <p>The installer adds the <code>anvil</code> command and puts Anvil IDE in your app launcher.</p>
-              </li>
-              <li><h4>Start</h4><p>Open Anvil IDE from the app launcher, or run <code>anvil edit hello.anvil</code>. Run programs from a terminal with <code>anvil run</code>.</p></li>
-              <li><h4>Stay up to date</h4><p>Anvil IDE checks for new releases when it starts and installs them when you click Update. In a terminal, run <code>anvil upgrade</code>.</p></li>
-            </ol>
-            <ul class="req">
-              <li><span>Needs</span><span>Node.js 20 or newer, gcc or clang</span></li>
-              <li><span>Desktop window</span><span>GTK 4 and WebKitGTK 6.0; otherwise the browser</span></li>
-              <li><span>Optional</span><span>Boehm GC</span></li>
-            </ul>
-          </div>
-
-          <div class="os-panel" role="tabpanel" id="dl-macos" aria-labelledby="os-macos" hidden>
-            <h3>Anvil IDE for macOS</h3>
-            <p class="dl-meta"><span>Version <b data-version>0.1.0010</b></span><span data-size-wrap hidden><b data-size="anvil-macos-universal.dmg"></b></span><span>Apple silicon and Intel</span></p>
-            <div class="dl-actions">
-              <a class="btn primary big" href="https://github.com/Anvil-Script/anvil/releases/latest/download/anvil-macos-universal.dmg">Download<svg class="arrow-d" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M4 9l4 4 4-4"/></svg></a>
-              <a class="text-link" href="https://github.com/Anvil-Script/anvil/releases/latest/download/SHA256SUMS">SHA-256 checksums</a>
-              <a class="text-link" href="https://github.com/Anvil-Script/anvil/releases">All releases</a>
-            </div>
-            <ol class="steps">
-              <li><h4>Install</h4><p>Open the disk image and drag Anvil IDE into Applications. If macOS says it cannot check the app, open System Settings, then Privacy &amp; Security, and choose Open Anyway.</p></li>
-              <li><h4>Start</h4><p>Open Anvil IDE. The first time it builds a program, macOS offers to install the Command Line Tools, which hold the C compiler; you can also run <code>xcode-select --install</code> beforehand.</p></li>
-              <li><h4>Stay up to date</h4><p>Anvil IDE checks for new releases when it starts and replaces itself when you click Update.</p></li>
-            </ol>
-            <ul class="req">
-              <li><span>Needs</span><span>macOS 11 or later, the Command Line Tools</span></li>
-              <li><span>Included</span><span>Node.js, Boehm GC</span></li>
-            </ul>
-          </div>
-
-          <div class="os-panel" role="tabpanel" id="dl-windows" aria-labelledby="os-windows" hidden>
-            <h3>Anvil IDE for Windows</h3>
-            <p class="dl-meta"><span>Version <b data-version>0.1.0010</b></span><span data-size-wrap hidden><b data-size="anvil-windows-x86_64-setup.exe"></b></span><span>x86-64</span></p>
-            <div class="dl-actions">
-              <a class="btn primary big" href="https://github.com/Anvil-Script/anvil/releases/latest/download/anvil-windows-x86_64-setup.exe">Download<svg class="arrow-d" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M4 9l4 4 4-4"/></svg></a>
-              <a class="text-link" href="https://github.com/Anvil-Script/anvil/releases/latest/download/SHA256SUMS">SHA-256 checksums</a>
-              <a class="text-link" href="https://github.com/Anvil-Script/anvil/releases">All releases</a>
-            </div>
-            <ol class="steps">
-              <li><h4>Install</h4><p>Run the installer. It installs for your account and needs no administrator rights. If Windows SmartScreen warns about an unknown publisher, choose More info, then Run anyway.</p></li>
-              <li><h4>Start</h4><p>Open Anvil IDE from the Start menu. In a new terminal, the <code>anvil</code> command works too.</p></li>
-              <li><h4>Stay up to date</h4><p>Anvil IDE checks for new releases when it starts. Click Update and it installs the new version and opens again.</p></li>
-            </ol>
-            <ul class="req">
-              <li><span>Needs</span><span>Windows 10 or 11, Microsoft Edge</span></li>
-              <li><span>Included</span><span>Node.js, a C compiler (LLVM-MinGW), Boehm GC</span></li>
-            </ul>
-          </div>
-        </article>
-        <div class="dl-side">
-          <article class="dl-card reveal" style="--d:4">
-            <h3>Language only</h3>
-            <p>The compiler, the <code>anvil</code> command, the language server and editor support, without Anvil IDE. For Linux and macOS, with Node.js and a C compiler already installed.</p>
-            <a class="text-link strong" href="https://github.com/Anvil-Script/anvil/releases/latest/download/anvil-lang.tar.gz">anvil-lang.tar.gz<span data-size-wrap hidden> · <span data-size="anvil-lang.tar.gz"></span></span></a>
-          </article>
-          <article class="dl-card reveal" style="--d:5">
-            <h3>Checked downloads</h3>
-            <p>Every file of a release is listed with its SHA-256 sum in SHA256SUMS. Anvil IDE's updater checks each download against it before installing anything.</p>
-          </article>
-          <article class="dl-card reveal" style="--d:6">
-            <h3>From source</h3>
-            <div class="cmd small"><pre id="source-cmd">git clone https://github.com/Anvil-Script/anvil.git
-cd anvil &amp;&amp; npm install &amp;&amp; ./install.sh</pre><button type="button" class="copy" data-copy="source-cmd">Copy</button></div>
-          </article>
-        </div>
-      </div>
+      <p class="label">12 · Changes</p>
+      <h2 id="changes-title">Recent changes</h2>
+      <div class="changelog short"><!--@changelog-latest--></div>
+      <p><a class="more" href="changelog/">The full changelog</a></p>
     </div>
   </section>
 </main>
 
 <footer class="site-footer">
-  <div class="wrap">
-    <div class="wordmark" aria-hidden="true">Anvil</div>
-    <div class="footer-row">
-      <span>Open source under the Apache License 2.0. Created by Ionescu Teofil-Mihai.</span>
-      <nav aria-label="Footer">
-        <a href="https://github.com/Anvil-Script/anvil">GitHub</a>
-        <a href="https://github.com/Anvil-Script/anvil/blob/main/docs/guide.md">Guide</a>
-        <a href="https://github.com/Anvil-Script/anvil/blob/main/docs/editors.md">Editors</a>
-        <a href="https://github.com/Anvil-Script/anvil/releases">Releases</a>
-      </nav>
-    </div>
+  <div class="wrap footer-row">
+    <span>Anvil is open source under the Apache License 2.0. Created by Ionescu Teofil-Mihai.</span>
+    <nav aria-label="Footer">
+      <a href="https://github.com/Anvil-Script/anvil">GitHub</a>
+      <a href="https://github.com/Anvil-Script/anvil/blob/main/docs/guide.md">Guide</a>
+      <a href="benchmarks/">Benchmarks</a>
+      <a href="changelog/">Changelog</a>
+      <a href="play/">Playground</a>
+    </nav>
   </div>
 </footer>
-
-<div class="tip" id="tip" role="tooltip"></div>
 <script src="assets/site.js" defer></script>
 </body>
 </html>
