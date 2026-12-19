@@ -22,6 +22,7 @@ import { TabBar } from './tabs.js';
 import { FilesView } from './files.js';
 import { SearchView } from './search.js';
 import { FindBar } from './find.js';
+import { GitView, lineChanges } from './git.js';
 import { prune, show } from '/src/types.js';
 
 const config = window.ANVIL_CONFIG || { token: '', version: '?' };
@@ -141,6 +142,7 @@ const code = new CodeEditor($('code-host'), {
     scheduleAnalysis();
     if (find.visible) find.update();
     code.setMarks('occ', null);
+    refreshGitMarks();
   },
   onCursor: ({ line, col, offset }) => {
     $('status-cursor').textContent = `Ln ${line}, Col ${col}`;
@@ -2384,14 +2386,94 @@ function selectedText() {
   return t && !t.includes('\n') && t.length < 200 ? t : '';
 }
 
+// other parts of the IDE follow these events (see onDocShown and the rest below)
+const listeners = { doc: [], files: [], saved: [], workspace: [] };
+
+// ---- source control ----
+
+const git = new GitView($('git-body'), $('git-actions'), {
+  api,
+  prefs,
+  savePrefs,
+  open: (rel) => openFile(rel, { focus: true }),
+  decorate: (map) => files.setDecorations(map),
+  badge: (n) => setBadge('git', n),
+  refreshDocs: () => {
+    for (const d of docs) if (d.path) reloadFromDisk(d);
+    files.refresh();
+    baseTexts.clear();
+    refreshGitMarks(0);
+  },
+});
+
+/** a number on an activity bar button (changed files, failed tests) */
+function setBadge(view, n) {
+  const b = document.querySelector(`.act-btn[data-side="${view}"]`);
+  if (!b) return;
+  let badge = b.querySelector('.act-badge');
+  if (!n) return badge && badge.remove();
+  if (!badge) b.append((badge = h('span.act-badge')));
+  badge.textContent = n > 99 ? '99+' : String(n);
+}
+
+// the committed text of open files, for change marks in the gutter
+const baseTexts = new Map();
+let gutterChanges = [];
+let gitMarkTimer = null;
+function refreshGitMarks(delay = 350) {
+  clearTimeout(gitMarkTimer);
+  gitMarkTimer = setTimeout(async () => {
+    const doc = state.doc;
+    if (!doc.path || !state.workspace || !state.workspace.git) {
+      gutterChanges = [];
+      return applyGutter();
+    }
+    if (!baseTexts.has(doc.path)) {
+      try {
+        baseTexts.set(doc.path, (await api('/api/git/base', { path: doc.path })).text);
+      } catch {
+        baseTexts.set(doc.path, null);
+      }
+    }
+    if (doc !== state.doc) return;
+    const base = baseTexts.get(doc.path);
+    const titles = { add: 'Added since the last commit', mod: 'Changed since the last commit', del: 'Lines removed here since the last commit' };
+    gutterChanges = base === null ? [] : lineChanges(base, doc.source).map((c) => ({ line: c.line, cls: 'chg-' + c.kind, title: titles[c.kind] }));
+    applyGutter();
+  }, delay);
+}
+// other gutter marks (breakpoints) join these
+const gutterSources = [() => gutterChanges];
+function applyGutter() {
+  code.setDecorations(gutterSources.flatMap((f) => f()));
+}
+
+let gitTimer = null;
+function scheduleGit(delay = 600) {
+  clearTimeout(gitTimer);
+  gitTimer = setTimeout(() => git.refresh(), delay);
+}
+listeners.doc.push(() => refreshGitMarks(0));
+listeners.saved.push(() => scheduleGit(300));
+listeners.files.push((paths) => {
+  // a commit, checkout or pull changes what the gutter compares with
+  if (!paths || paths.some((p) => p === '.git/index' || p.startsWith('.git/HEAD'))) baseTexts.clear();
+  scheduleGit();
+  refreshGitMarks();
+});
+listeners.workspace.push(() => {
+  baseTexts.clear();
+  git.refresh();
+});
+
 const sideViews = {
+  git: { shown: (focus) => git.show(focus) },
   files: { shown: (focus) => focus && files.list.focus() },
   search: { shown: (focus) => search.shown(focus, selectedText()), within: (dir) => search.within(dir) },
   outline: { shown: () => {} },
 };
 
 // other parts of the IDE follow these events
-const listeners = { doc: [], files: [], saved: [], workspace: [] };
 function onDocShown(doc) {
   for (const fn of listeners.doc) fn(doc);
 }
