@@ -1,5 +1,31 @@
 # Changes
 
+## Unreleased
+
+Anvil IDE gets the tools of a developer suite.
+
+- **Names.**
+  - F12 or Ctrl+click goes to where a name is declared, in any file of the project.
+  - Shift+F12 lists every place that names it, and F2 renames it everywhere. A rename is first checked: if it would add errors, it asks.
+  - The name under the cursor is marked wherever it appears.
+- **Search.**
+  - Find and replace in every file of the folder (Ctrl+Shift+F), with case, whole word and regular expressions.
+  - Find and replace in the open file (Ctrl+F, Ctrl+H).
+  - Go to line (Ctrl+G).
+- **Commands and settings.** A command palette (Ctrl+Shift+P) lists every command with its shortcut. Settings (Ctrl+,) has format on save and saving used files before a run.
+- **Source control.** Changes and staged changes, diffs, commits, branches, fetch, pull and push, and history. Changed lines are marked in the gutter and in the file tree.
+- **Debugger.**
+  - Breakpoints (click a line number, or F9) and stepping (F5, F10, F11, Shift+F11).
+  - Variables, with lists, records and maps that open up, and the call stack.
+  - A runtime error stops the program where it happened.
+- **Tests.** A Tests view runs every test block, one file's or a single test. A failing test no longer hides the ones after it.
+- **Terminal.** Shells in the project folder (Ctrl+\`), in a real pseudo-terminal on Linux and macOS.
+- **Run options.** Arguments, input from a file, release and unchecked builds, and the time and memory a run used.
+- **Runtime.** `ANVIL_STATS` makes a program report its CPU time and peak memory, and `ANVIL_TEST_FROM` and `ANVIL_TEST_ONLY` pick the tests that run.
+- **Fixes.**
+  - Ctrl+Enter in the commit box commits without also running the program.
+  - Used files are named with `/` in error reports on Windows.
+
 ## 0.1.0010
 
 Versions are now numbered 0.1.NNNN. The last part goes up with every small or medium update; the middle number goes up for large ones. 0.1.0010 comes after 0.4.0.
