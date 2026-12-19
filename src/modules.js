@@ -2,7 +2,7 @@
 // (src/compose.js does the composing).
 
 import { readFileSync, existsSync } from 'node:fs';
-import { dirname, resolve, basename, relative } from 'node:path';
+import { dirname, resolve, basename, relative, sep } from 'node:path';
 import { composeProgram } from './compose.js';
 
 /** reads a source file; Windows line ends (\r\n) become \n */
@@ -21,6 +21,7 @@ export function loadProgram(file, src, { packages = null } = {}) {
       return [path, path.endsWith('.anvil') ? null : path + '.anvil'].filter(Boolean).find((p) => existsSync(p)) || null;
     },
     read: (path) => readSource(path),
-    name: (path, isMain) => (isMain ? basename(file) : relative(dirname(main), path) || basename(path)),
+    // written with / on every system, as `use` paths are in the code
+    name: (path, isMain) => (isMain ? basename(file) : (relative(dirname(main), path) || basename(path)).split(sep).join('/')),
   });
 }
