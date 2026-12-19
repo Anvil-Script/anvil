@@ -825,3 +825,86 @@ span.tree-chevron { display: inline-block; }
 .code-gutter .ln.chg-mod { box-shadow: inset -3px 0 0 var(--sx-fn); }
 .code-gutter .ln.chg-del { box-shadow: inset -3px -2px 0 -1px var(--danger); }
 .code-paused { position: absolute; left: 0; right: 0; height: 20px; background: rgba(224, 176, 79, 0.12); box-shadow: inset 2px 0 0 var(--warn); pointer-events: none; }
+
+/* ---- find in the open file ---- */
+
+.code-pane { position: relative; }
+.find-bar {
+  position: absolute; z-index: 20; top: 38px; right: 18px; display: flex; align-items: flex-start; gap: 2px; padding: 4px;
+  background: var(--bg-2); border: 1px solid var(--line-2); border-radius: 8px; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35);
+}
+.find-fields { display: grid; gap: 4px; }
+.find-row { display: flex; align-items: center; gap: 2px; }
+.find-input, .search-input {
+  height: 26px; min-width: 0; padding: 0 8px; border: 1px solid var(--line-2); border-radius: 5px; outline: none;
+  background: var(--bg-0); color: var(--fg-0); font: 12.5px var(--font-code);
+}
+.find-input { width: 230px; }
+.find-input:focus, .search-input:focus { border-color: var(--accent); }
+.find-toggle {
+  display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 1px solid transparent; border-radius: 5px;
+  background: transparent; color: var(--fg-2); cursor: pointer;
+}
+.find-toggle svg.icon { width: 15px; height: 15px; }
+.find-toggle:hover { color: var(--fg-0); background: var(--bg-3); }
+.find-toggle[aria-pressed='true'] { color: var(--fg-0); background: var(--accent-bg); border-color: var(--accent-line); }
+.find-count { min-width: 72px; padding: 0 6px; color: var(--fg-2); font-size: 11.5px; white-space: nowrap; }
+.find-count.none { color: var(--danger); }
+.find-hit { background: rgba(224, 176, 79, 0.22); border-radius: 2px; }
+.find-current { background: rgba(224, 176, 79, 0.55); border-radius: 2px; box-shadow: 0 0 0 1px rgba(224, 176, 79, 0.8); }
+.occ { background: rgba(110, 139, 255, 0.18); border-radius: 2px; }
+
+/* ---- the Search view ---- */
+
+.search-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 2px 10px 8px 4px; flex: none; }
+.search-main, .search-fields, .search-row { min-width: 0; }
+/* inputs keep a built-in width otherwise, which pushed the toggles out of the sidebar */
+.search-row .search-input, .search-filters .search-input { width: 0; }
+.search-main { display: flex; align-items: flex-start; gap: 2px; }
+.search-expand { margin-top: 1px; }
+.search-fields { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.search-row { display: flex; align-items: center; gap: 2px; }
+.search-row .search-input { flex: 1; }
+.search-input.small { height: 24px; font-size: 12px; }
+.search-more { padding-left: 28px; }
+.search-filters { display: grid; gap: 4px; padding-left: 28px; }
+.text-btn { border: 0; padding: 0; background: none; color: var(--fg-2); font-size: 11.5px; cursor: pointer; }
+.text-btn:hover { color: var(--fg-0); text-decoration: underline; }
+.search-status { padding: 2px 14px 6px; color: var(--fg-2); font-size: 11.5px; flex: none; }
+.search-status.bad { color: var(--danger); }
+.search-results { flex: 1; min-height: 0; overflow: auto; padding-bottom: 12px; }
+.sr-file, .ref-file { display: flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px 0 6px; color: var(--fg-1); cursor: pointer; font-size: 12.5px; white-space: nowrap; }
+.sr-file:hover { background: var(--bg-3); }
+.sr-name { color: var(--fg-0); }
+.sr-dir { color: var(--fg-3); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.sr-count { margin-left: auto; min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--bg-4); color: var(--fg-1); font-size: 10.5px; text-align: center; line-height: 16px; }
+.sr-action { margin-left: 4px; }
+.sr-match, .ref-row {
+  display: flex; align-items: baseline; gap: 8px; width: 100%; min-height: 22px; padding: 2px 10px 2px 34px; border: 0; background: transparent;
+  color: var(--fg-1); cursor: pointer; text-align: left; font: 12px var(--font-code); white-space: nowrap; overflow: hidden;
+}
+.sr-match:hover, .ref-row:hover { background: var(--bg-3); color: var(--fg-0); }
+.sr-line { flex: none; min-width: 24px; color: var(--fg-3); font-size: 11px; text-align: right; }
+.sr-text { overflow: hidden; text-overflow: ellipsis; }
+.sr-text mark { background: rgba(224, 176, 79, 0.3); color: var(--fg-0); border-radius: 2px; }
+.sr-text del { background: var(--danger-bg); color: var(--danger); text-decoration: line-through; }
+.sr-text ins { background: rgba(79, 194, 138, 0.15); color: var(--ok); text-decoration: none; }
+
+/* ---- references ---- */
+
+.ref-head { padding: 8px 14px 6px; color: var(--fg-2); font-size: 12px; }
+.ref-head code { color: var(--fg-0); font-family: var(--font-code); }
+.ref-file { cursor: default; padding-left: 12px; }
+.ref-row.decl .sr-text { color: var(--fg-0); }
+.ref-tag { margin-left: auto; padding-left: 10px; color: var(--fg-3); font: 11px var(--font-ui); }
+
+/* ---- settings ---- */
+
+.settings { display: grid; gap: 2px; padding: 6px 16px 14px; max-height: 70vh; overflow: auto; }
+.settings-group { padding: 12px 0 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--fg-2); }
+.setting { display: flex; align-items: flex-start; gap: 10px; padding: 6px 4px; border-radius: 6px; cursor: pointer; }
+.setting:hover { background: var(--bg-3); }
+.setting input { margin: 2px 0 0; accent-color: var(--accent); }
+.setting > span { display: grid; gap: 2px; }
+.setting-label { color: var(--fg-0); }
+.setting-help { color: var(--fg-2); font-size: 12px; }

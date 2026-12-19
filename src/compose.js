@@ -101,16 +101,18 @@ export function composeProgram(file, src, host) {
   const own = program.body;
   program.body = program.body.filter((s) => !(s.type === 'Use' && s.resolved)).concat(extra);
 
-  /** a position in the combined text: {file info, offset in that file} */
+  const shown = files.map((f) => ({ name: f.name, path: f.path, base: f.base, startLine: f.startLine }));
+  /** a position in the combined text: {file (one of the returned `files`), offset in that file} */
   const locate = (offset) => {
-    for (let i = files.length - 1; i >= 0; i--) if (offset >= files[i].base) return { file: files[i], offset: offset - files[i].base };
-    return { file: files[0], offset };
+    for (let i = files.length - 1; i >= 0; i--) if (offset >= files[i].base) return { file: shown[i], offset: offset - files[i].base };
+    return { file: shown[0], offset };
   };
   const mapDiagnostics = (diagnostics) =>
     diagnostics.map((d) => {
       const at = locate(d.start);
-      if (at.file === files[0]) return d;
-      return { ...d, start: at.offset, end: d.end - at.file.base, file: at.file.name, path: at.file.path, src: at.file.src };
+      if (at.file === shown[0]) return d;
+      const f = files[shown.indexOf(at.file)];
+      return { ...d, start: at.offset, end: d.end - f.base, file: f.name, path: f.path, src: f.src };
     });
-  return { program, own, src: combined, files: files.map((f) => ({ name: f.name, path: f.path, base: f.base, startLine: f.startLine })), mapDiagnostics, locate };
+  return { program, own, src: combined, files: shown, mapDiagnostics, locate };
 }

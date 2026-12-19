@@ -4,6 +4,7 @@
 
 import { compile } from '/src/compiler.js';
 import { composeProgram } from '/src/compose.js';
+import { symbolAt, usesOf, declSpan, declKind, badName } from '/src/symbols.js';
 import { parseExpression } from '/src/parser.js';
 import { printType, printExpr } from '/src/printer.js';
 import { h, richText, clamp, keyLabel } from './dom.js';
@@ -19,6 +20,8 @@ import { AgentsPanel } from './agents.js';
 import { Updates } from './updates.js';
 import { TabBar } from './tabs.js';
 import { FilesView } from './files.js';
+import { SearchView } from './search.js';
+import { FindBar } from './find.js';
 import { prune, show } from '/src/types.js';
 
 const config = window.ANVIL_CONFIG || { token: '', version: '?' };
@@ -29,11 +32,18 @@ const prefs = JSON.parse(localStorage.getItem('anvil.prefs') || '{}');
 const savePrefs = () => localStorage.setItem('anvil.prefs', JSON.stringify(prefs));
 
 // what is on screen; every part can be hidden, and the choice is remembered
-const layout = { graph: true, code: true, sidebar: true, activity: true, side: 'files', problems: true, runInfo: true, suggest: true, agents: false, ...(prefs.layout || {}) };
+const layout = { graph: true, code: true, sidebar: true, activity: true, side: 'files', problems: true, runInfo: true, suggest: true, occurrences: true, agents: false, ...(prefs.layout || {}) };
 if (prefs.view && !prefs.layout) {
   layout.graph = prefs.view !== 'code';
   layout.code = prefs.view !== 'graph';
 }
+// settings that are not about what is on screen
+const settings = { saveBeforeRun: true, formatOnSave: false, ...(prefs.settings || {}) };
+const saveSettings = () => {
+  prefs.settings = { ...settings };
+  savePrefs();
+};
+
 // older versions: the sidebar held only the outline
 if (prefs.layout && 'outline' in prefs.layout && !('sidebar' in prefs.layout)) layout.sidebar = prefs.layout.outline;
 delete layout.outline;
@@ -129,13 +139,30 @@ const code = new CodeEditor($('code-host'), {
     state.source = text;
     updateTitle();
     scheduleAnalysis();
+    if (find.visible) find.update();
+    code.setMarks('occ', null);
   },
   onCursor: ({ line, col, offset }) => {
     $('status-cursor').textContent = `Ln ${line}, Col ${col}`;
     followCursor(offset);
+    scheduleOccurrences(offset);
   },
   onUndo: () => undo(),
   onRedo: () => redo(),
+});
+
+// find and replace in the open file
+const find = new FindBar($('code-pane'), code, {
+  prefs,
+  savePrefs,
+  apply: (text, a, b) => {
+    commit(text);
+    code.input.setSelectionRange(a, b);
+  },
+});
+// Ctrl+click on a name goes to its declaration
+code.input.addEventListener('click', (e) => {
+  if ((e.ctrlKey || e.metaKey) && code.input.selectionStart === code.input.selectionEnd) goToDefinition(code.input.selectionStart);
 });
 
 const consoleView = new OutputConsole($('panel-output'), {
@@ -215,8 +242,9 @@ function mainPath(doc) {
   return doc.path || joinPath(state.workspace ? state.workspace.root : config.cwd || '/', doc.name);
 }
 
-function moduleHost(missing) {
-  const main = mainPath(state.doc);
+/** `overrides`: path -> text used instead of the file (a rename tried out before it is applied) */
+function moduleHost(missing, main = mainPath(state.doc), overrides = null) {
+  const textOf = (p) => (overrides && overrides.has(p) ? overrides.get(p) : findDoc(p) ? findDoc(p).source : moduleTexts.get(p) || '');
   return {
     find(from, spec) {
       if (packages.has(spec)) return packages.get(spec);
@@ -232,9 +260,9 @@ function moduleHost(missing) {
       return null;
     },
     // an open file is used as it is on screen, unsaved changes included
-    read: (p) => (findDoc(p) ? findDoc(p).source : moduleTexts.get(p) || ''),
+    read: textOf,
     name(p, isMain) {
-      if (isMain) return state.name;
+      if (isMain) return main === mainPath(state.doc) ? state.name : baseName(main);
       const dir = dirOf(main) + SEP();
       return p.startsWith(dir) ? p.slice(dir.length).split(SEP()).join('/') : p;
     },
@@ -281,6 +309,7 @@ function analyze({ refit = false } = {}) {
     state.diagnostics = [];
     state.otherDiagnostics = [];
     state.loaded = null;
+    state.result = null;
     state.program = null;
     state.types = new WeakMap();
     state.syntaxError = null;
@@ -306,10 +335,11 @@ function analyze({ refit = false } = {}) {
     all = [{ ...loaded.error, syntax: own }];
     result = { ast: null, diagnostics: all };
   } else {
-    result = compile(loaded.src, { file: state.name, files: loaded.files, program: loaded.program, emitC: false });
+    result = compile(loaded.src, { file: state.name, files: loaded.files, program: loaded.program, emitC: false, mode: 'edit' });
     all = loaded.mapDiagnostics ? loaded.mapDiagnostics(result.diagnostics) : result.diagnostics;
   }
   state.loaded = loaded.error ? null : loaded;
+  state.result = result.ast ? result : null;
   state.diagnostics = all.filter((d) => !d.file || d.file === state.name);
   state.otherDiagnostics = all.filter((d) => d.file && d.file !== state.name);
   if (result.ast) {
@@ -578,6 +608,7 @@ function commit(source, { select = null } = {}) {
   code.setValue(source);
   updateTitle();
   analyze();
+  if (find.visible) find.update();
   if (select) {
     graph.select({ id: select }, true);
     graph.reveal(select);
@@ -947,6 +978,8 @@ function activate(doc, { focus = false } = {}) {
     graph.applyView();
   }
   files.setActive(relPath(doc.path));
+  code.setMarks('occ', null);
+  if (find.visible) find.update(false);
   saveSession();
   onDocShown(doc);
   if (focus) focusEditor();
@@ -1058,6 +1091,271 @@ function revealInFiles(doc = state.doc) {
   if (!rel) return;
   showSide('files');
   files.reveal(rel);
+}
+
+// ---- names: definition, occurrences, references, rename ----
+
+/** the name at an offset of the open program: {sym, name, path, start, end} with the declaration's place */
+function targetAt(offset) {
+  const r = state.result;
+  const loaded = state.loaded;
+  if (!r || !loaded) return null;
+  const sym = symbolAt(r.ast, r, offset);
+  if (!sym) return null;
+  const d = declSpan(sym.decl);
+  const name = sym.decl.name || state.source.slice(sym.span.start, sym.span.end);
+  if (!d) return { sym, name, path: null };
+  const at = locate(loaded, d.start);
+  return { sym, name, path: at.file.path, start: at.offset, end: at.offset + (d.end - d.start), inMain: at.file === loaded.files[0] };
+}
+
+const locate = (loaded, offset) => (loaded.locate ? loaded.locate(offset) : { file: loaded.files[0], offset });
+
+let occTimer = null;
+function scheduleOccurrences(offset) {
+  clearTimeout(occTimer);
+  occTimer = setTimeout(() => {
+    if (!layout.occurrences || state.doc.kind !== 'anvil' || !state.result || code.input.selectionStart !== code.input.selectionEnd) return code.setMarks('occ', null);
+    const t = targetAt(offset);
+    if (!t) return code.setMarks('occ', null);
+    const spans = [...(t.inMain ? [{ start: t.start, end: t.end }] : []), ...usesOf(state.result, t.sym.decl)];
+    const own = spans.filter((sp) => locate(state.loaded, sp.start).file === state.loaded.files[0]);
+    code.setMarks('occ', own.length > 1 || t.inMain ? own.map((sp) => ({ start: sp.start, end: sp.end, cls: 'occ' })) : null);
+  }, 120);
+}
+
+/** goes to where the name under the cursor is declared, in this file or another */
+async function goToDefinition(offset = code.input.selectionStart) {
+  if (state.doc.kind !== 'anvil') return;
+  if (!state.result) return toast('Fix the errors in this file first', 'error');
+  const t = targetAt(offset);
+  if (!t) return toast('No name here to go to', 'error');
+  if (!t.path) return toast(`\`${t.name}\` has no place in the code to go to`, 'error');
+  if (t.inMain) return revealOffset(t.start, t.end);
+  const doc = await openFile(t.path, { focus: true });
+  if (doc) revealOffset(t.start, t.end);
+}
+
+async function textOfFile(path) {
+  const doc = findDoc(path);
+  if (doc) return doc.source;
+  if (moduleTexts.has(path) && moduleTexts.get(path) !== null) return moduleTexts.get(path);
+  try {
+    const text = (await api('/api/file/read', { path })).text;
+    moduleTexts.set(path, text);
+    return text;
+  } catch {
+    return null;
+  }
+}
+
+/** composes the program of a file, fetching the files it uses */
+async function composeAt(path, text, overrides = null) {
+  for (let i = 0; i < 8; i++) {
+    const missing = new Set();
+    const loaded = composeProgram(path, text, moduleHost(missing, path, overrides));
+    if (!missing.size) return loaded;
+    await Promise.all([...missing].map(async (p) => {
+      if (moduleTexts.has(p)) return;
+      try {
+        moduleTexts.set(p, (await api('/api/file/read', { path: p })).text);
+      } catch {
+        moduleTexts.set(p, null);
+      }
+    }));
+  }
+  return null;
+}
+
+/**
+ * Every place in the project that names the declaration `t`: the open program,
+ * and every .anvil file whose program includes the declaring file.
+ */
+async function projectReferences(t) {
+  const out = new Map();
+  const collect = (loaded, r) => {
+    const f = loaded.files.find((x) => samePath(x.path, t.path));
+    if (!f) return;
+    const sym = symbolAt(r.ast, r, f.base + t.start);
+    const d = sym && declSpan(sym.decl);
+    if (!d || d.start !== f.base + t.start) return;
+    for (const sp of [d, ...usesOf(r, sym.decl)]) {
+      const at = locate(loaded, sp.start);
+      out.set(at.file.path + ':' + at.offset, { path: at.file.path, start: at.offset, end: at.offset + (sp.end - sp.start) });
+    }
+  };
+  if (state.loaded && state.result) collect(state.loaded, state.result);
+  if (state.workspace) {
+    let list = [];
+    try {
+      list = (await api('/api/files')).files.filter((f) => f.endsWith('.anvil')).slice(0, 400);
+    } catch {}
+    for (const rel of list) {
+      const path = absPath(rel);
+      if (samePath(path, mainPath(state.doc))) continue;
+      const text = await textOfFile(path);
+      // a file that never writes the name cannot use it
+      if (text === null || !text.includes(t.name)) continue;
+      const loaded = await composeAt(path, text);
+      if (!loaded || loaded.error || !loaded.files.some((x) => samePath(x.path, t.path))) continue;
+      const r = compile(loaded.src, { file: baseName(path), files: loaded.files, program: loaded.program, emitC: false, mode: 'edit' });
+      if (r.ast) collect(loaded, r);
+    }
+  }
+  return [...out.values()].sort((a, b) => (a.path === b.path ? a.start - b.start : a.path.localeCompare(b.path)));
+}
+
+/** line, column and the line's text for an offset in a text */
+function lineAt(text, offset) {
+  const start = text.lastIndexOf('\n', offset - 1) + 1;
+  let end = text.indexOf('\n', offset);
+  if (end < 0) end = text.length;
+  let line = 1;
+  for (let i = 0; i < start; i++) if (text.charCodeAt(i) === 10) line++;
+  return { line, col: offset - start + 1, text: text.slice(start, end), lineStart: start };
+}
+
+async function findReferences(offset = code.input.selectionStart) {
+  if (state.doc.kind !== 'anvil') return;
+  if (!state.result) return toast('Fix the errors in this file first', 'error');
+  const t = targetAt(offset);
+  if (!t || !t.path) return toast('No name here to find', 'error');
+  setReferences({ busy: true, name: t.name });
+  const refs = await projectReferences(t);
+  const groups = new Map();
+  for (const r of refs) {
+    if (!groups.has(r.path)) groups.set(r.path, []);
+    groups.get(r.path).push(r);
+  }
+  const files = [];
+  for (const [path, list] of groups) {
+    const text = (await textOfFile(path)) || '';
+    files.push({ path, items: list.map((r) => ({ ...r, at: lineAt(text, r.start), decl: samePath(path, t.path) && r.start === t.start })) });
+  }
+  setReferences({ name: t.name, kind: declKind(t.sym.decl), files, count: refs.length });
+}
+
+function setReferences(data) {
+  $('tab-references').hidden = false;
+  showPanel('references');
+  const host = $('panel-references');
+  $('ref-count').textContent = data.busy ? '…' : String(data.count);
+  if (data.busy) return host.replaceChildren(h('div.out-empty', `Finding the places that use ${data.name}…`));
+  const head = h('div.ref-head', `${data.count} place${data.count === 1 ? '' : 's'} name the ${data.kind || 'name'} `, h('code', data.name));
+  host.replaceChildren(head, ...data.files.flatMap((f) => [
+    h('div.ref-file', icon('code', 'tree-icon'), h('span', relPath(f.path) || f.path), h('span.sr-count', String(f.items.length))),
+    ...f.items.map((r) => {
+      const at = r.at;
+      const a = r.start - at.lineStart;
+      const b = r.end - at.lineStart;
+      return h('button.ref-row' + (r.decl ? '.decl' : ''), {
+        title: r.decl ? 'The declaration' : '',
+        onclick: async () => {
+          const doc = findDoc(f.path) && findDoc(f.path) === state.doc ? state.doc : await openFile(f.path, { focus: true });
+          if (doc) revealOffset(r.start, r.end);
+        },
+      }, h('span.sr-line', String(at.line)), h('span.sr-text', at.text.slice(0, a).trimStart(), h('mark', at.text.slice(a, b)), at.text.slice(b)), r.decl ? h('span.ref-tag', 'declaration') : null);
+    }),
+  ]));
+}
+
+function renameSymbol(offset = code.input.selectionStart) {
+  if (state.doc.kind !== 'anvil') return;
+  if (!state.result) return toast('Fix the errors in this file first', 'error');
+  const t = targetAt(offset);
+  if (!t) return toast('Put the cursor on a name to rename it', 'error');
+  if (!t.path) return toast(`\`${t.name}\` is built in and cannot be renamed`, 'error');
+  openDialog(`Rename ${declKind(t.sym.decl) || 'name'}`, (body, foot, close) => {
+    const input = h('input.text-input', { value: t.name, spellcheck: false, style: { width: '100%' } });
+    const err = h('div.dialog-error');
+    const note = h('div', { style: { color: 'var(--fg-2)', fontSize: '12px' } }, 'Every place in the project that names it changes. Files that are not open come up as unsaved tabs.');
+    body.append(h('div', { style: { padding: '12px 16px', display: 'grid', gap: '8px' } }, h('label', { style: { color: 'var(--fg-2)', fontSize: '12px' } }, `New name for ${t.name}`), input, note, err));
+    const go = async (force = false) => {
+      const name = input.value.trim();
+      if (name === t.name) return close();
+      const bad = badName(name, t.sym.decl);
+      if (bad) {
+        err.textContent = bad;
+        return;
+      }
+      err.textContent = '';
+      goBtn.disabled = true;
+      try {
+        const done = await applyRename(t, name, force);
+        if (done === 'ask') {
+          goBtn.disabled = false;
+          goBtn.textContent = 'Rename anyway';
+          goBtn.onclick = () => go(true);
+          return;
+        }
+        if (done) close();
+      } catch (error) {
+        err.textContent = error.message;
+        goBtn.disabled = false;
+      }
+    };
+    const goBtn = h('button.btn.btn-primary', { onclick: () => go() }, 'Rename');
+    input.addEventListener('keydown', (e) => e.key === 'Enter' && go(goBtn.textContent === 'Rename anyway'));
+    foot.append(h('div.grow'), h('button.btn', { onclick: close }, 'Cancel'), goBtn);
+    setTimeout(() => input.select(), 0);
+    renameError = err;
+  }, { width: '460px' });
+}
+let renameError = null;
+
+/** renames every place; returns 'ask' when the renamed program would have new errors */
+async function applyRename(t, name, force) {
+  const refs = await projectReferences(t);
+  const byPath = new Map();
+  for (const r of refs) {
+    if (!byPath.has(r.path)) byPath.set(r.path, []);
+    byPath.get(r.path).push(r);
+  }
+  const next = new Map();
+  for (const [path, list] of byPath) {
+    const text = await textOfFile(path);
+    if (text === null) throw new Error(`${baseName(path)} could not be read`);
+    let out = text;
+    for (const r of [...list].sort((a, b) => b.start - a.start)) {
+      if (out.slice(r.start, r.end) !== t.name) throw new Error(`${baseName(path)} changed; check it and try again`);
+      out = out.slice(0, r.start) + name + out.slice(r.end);
+    }
+    next.set(path, out);
+  }
+  if (!force) {
+    // try the renamed program before changing anything
+    const main = mainPath(state.doc);
+    const loaded = await composeAt(main, next.has(main) ? next.get(main) : state.source, next);
+    if (loaded && !loaded.error) {
+      const r = compile(loaded.src, { file: state.name, files: loaded.files, program: loaded.program, emitC: false, mode: 'edit' });
+      const before = [...state.diagnostics, ...(state.otherDiagnostics || [])].filter((d) => d.severity === 'error').length;
+      const after = r.diagnostics.filter((d) => d.severity === 'error');
+      if (after.length > before) {
+        if (renameError) renameError.textContent = `After the rename the program has ${after.length - before} new error${after.length - before === 1 ? '' : 's'}: ${after[0].message}`;
+        return 'ask';
+      }
+    }
+  }
+  let files = 0;
+  for (const [path, text] of next) {
+    files++;
+    let doc = findDoc(path);
+    if (!doc) {
+      // a file that is not open comes up as an unsaved tab
+      const saved = (await textOfFile(path)) || '';
+      doc = makeDoc({ path, source: saved, saved });
+      docs.push(doc);
+    }
+    if (doc === state.doc) commit(text);
+    else {
+      doc.undo.push(doc.source);
+      doc.source = text;
+    }
+  }
+  renderTabs();
+  analyze();
+  toast(`Renamed ${refs.length} place${refs.length === 1 ? '' : 's'} in ${files} file${files === 1 ? '' : 's'}${files > 1 ? '; save the changed files to keep them' : ''}`);
+  return true;
 }
 
 // ---- the session: open tabs per project folder ----
@@ -1244,16 +1542,30 @@ async function quickOpen() {
   openPalette({ placeholder: 'Open a file by name…', context: truncated ? ['The folder is large; only the first files are listed.'] : null, items, emptyText: 'No file matches' });
 }
 
-async function save({ as = false, doc = state.doc } = {}) {
+async function save({ as = false, doc = state.doc, quiet = false } = {}) {
   if (doc.kind === 'none') return false;
   if (!doc.path || as) return saveAs(doc);
+  if (settings.formatOnSave && doc.kind === 'anvil') {
+    try {
+      const tidy = edits.format(doc.source);
+      if (tidy !== doc.source) {
+        if (doc === state.doc) commit(tidy);
+        else {
+          doc.undo.push(doc.source);
+          doc.source = tidy;
+        }
+      }
+    } catch {
+      // a file that does not parse is saved as it is
+    }
+  }
   try {
     const r = await api('/api/file/write', { path: doc.path, text: doc.source });
     doc.saved = doc.source;
     doc.mtime = r.mtime;
     doc.missing = false;
     updateTitle();
-    toast(`Saved ${doc.name}`);
+    if (!quiet) toast(`Saved ${doc.name}`);
     onSaved(doc);
     return true;
   } catch (error) {
@@ -1402,6 +1714,8 @@ function setRunning(on) {
 async function run() {
   if (state.doc.kind !== 'anvil') return toast(state.doc.kind === 'none' ? 'Open an .anvil file to run it' : `${state.name} is not an Anvil program`, 'error');
   if (state.run) await stop();
+  // the program runs from the editor, but the files it uses are read from disk
+  if (settings.saveBeforeRun) for (const d of docs) if (d !== state.doc && d.path && isDirty(d)) await save({ doc: d, quiet: true });
   showPanel('output');
   consoleView.begin(state.name);
   setRunStatus('Building…');
@@ -1600,6 +1914,7 @@ function layoutMenu() {
     { label: 'Problems tab', icon: on(layout.problems), run: () => toggleLayout('problems') },
     { label: 'Run details (timing)', icon: on(layout.runInfo), run: () => toggleLayout('runInfo') },
     { label: 'Suggestions while typing', icon: on(layout.suggest), run: () => toggleLayout('suggest') },
+    { label: 'Highlight the name under the cursor', icon: on(layout.occurrences), run: () => toggleLayout('occurrences') },
     'sep',
     { label: 'Check for updates…', run: () => updates.open(true) },
     { label: 'Check for updates on start', icon: on(updates.auto), run: () => (updates.auto = !updates.auto) },
@@ -1739,7 +2054,7 @@ function setupChrome() {
   });
 
   $('status-compiler').textContent = config.compiler || 'no C compiler found';
-  showPanel(prefs.panelTab === 'problems' && !layout.problems ? 'output' : prefs.panelTab || 'output');
+  showPanel((prefs.panelTab === 'problems' && !layout.problems) || prefs.panelTab === 'references' ? 'output' : prefs.panelTab || 'output');
   applyLayout();
   if (prefs.panelCollapsed) togglePanel();
   updatePanelButton();
@@ -1750,6 +2065,32 @@ function setupKeys() {
   document.addEventListener('keydown', (e) => {
     const k = e.key.toLowerCase();
     const mod = e.ctrlKey || e.metaKey;
+    const inCodeView = document.activeElement === code.input;
+    // names: only from the code view, so F2 in the file tree still renames a file
+    if (inCodeView && !mod && !e.altKey) {
+      if (e.key === 'F12') {
+        e.preventDefault();
+        if (e.shiftKey) findReferences();
+        else goToDefinition();
+        return;
+      }
+      if (e.key === 'F2' && !e.shiftKey) {
+        e.preventDefault();
+        renameSymbol();
+        return;
+      }
+    }
+    if (e.key === 'F3' && find.visible) {
+      e.preventDefault();
+      find.step(e.shiftKey ? -1 : 1);
+      return;
+    }
+    if (mod && !e.shiftKey && !e.altKey && (k === 'f' || k === 'h') && state.doc.kind !== 'none') {
+      e.preventDefault();
+      if (viewMode() === 'graph') toggleLayout('code');
+      find.open({ replace: k === 'h' });
+      return;
+    }
     // Alt combinations: browsers keep Ctrl+N and Ctrl+W for themselves
     if (e.altKey && !mod && !e.shiftKey) {
       if (k === 'n') {
@@ -1833,6 +2174,15 @@ function setupKeys() {
     } else if (k === 'p' && !e.shiftKey) {
       e.preventDefault();
       quickOpen();
+    } else if (k === 'p' && e.shiftKey) {
+      e.preventDefault();
+      openCommandPalette();
+    } else if (k === ',') {
+      e.preventDefault();
+      openSettings();
+    } else if (k === 'g' && !e.shiftKey && state.doc.kind !== 'none') {
+      e.preventDefault();
+      goToLine();
     }
   });
   window.addEventListener('beforeunload', (e) => {
@@ -1841,6 +2191,115 @@ function setupKeys() {
       e.returnValue = '';
     }
   });
+}
+
+// ---- every command, for the palette (Ctrl+Shift+P) ----
+
+function commandList() {
+  const anvil = state.doc.kind === 'anvil';
+  const open = state.doc.kind !== 'none';
+  const cmd = (group, label, run, { keys = '', icon: ic = null, when = true } = {}) => (when ? { group, label, detail: keys ? keyLabel(keys) : '', keys, icon: ic, run } : null);
+  return [
+    cmd('File', 'New file', newFile, { keys: 'Alt+N', icon: 'file-plus' }),
+    cmd('File', 'Open a file in this folder…', quickOpen, { keys: 'Ctrl+P', icon: 'search' }),
+    cmd('File', 'Open…', openDialogFiles, { keys: 'Ctrl+O', icon: 'folder-open' }),
+    cmd('File', 'Open folder…', openFolderDialog, { icon: 'folder' }),
+    cmd('File', 'Save', () => save(), { keys: 'Ctrl+S', icon: 'save', when: open }),
+    cmd('File', 'Save as…', () => save({ as: true }), { keys: 'Ctrl+Shift+S', when: open }),
+    cmd('File', 'Save all', saveAll, { keys: 'Ctrl+Alt+S' }),
+    cmd('File', 'Close tab', () => closeDoc(state.doc), { keys: 'Alt+W', icon: 'x', when: open }),
+    cmd('File', 'Close all tabs', () => closeDocs([...docs]), { when: docs.length > 0 }),
+    cmd('File', 'Show the file in Files', () => revealInFiles(), { icon: 'files', when: !!relPath(state.path) }),
+    cmd('Edit', 'Undo', undo, { keys: 'Ctrl+Z', icon: 'undo', when: open }),
+    cmd('Edit', 'Redo', redo, { keys: 'Ctrl+Shift+Z', icon: 'redo', when: open }),
+    cmd('Edit', 'Find', () => find.open(), { keys: 'Ctrl+F', icon: 'search', when: open }),
+    cmd('Edit', 'Replace', () => find.open({ replace: true }), { keys: 'Ctrl+H', icon: 'replace', when: open }),
+    cmd('Edit', 'Find in files', () => showSide('search'), { keys: 'Ctrl+Shift+F', icon: 'search' }),
+    cmd('Edit', 'Format document', formatDocument, { keys: 'Shift+Alt+F', icon: 'wand', when: anvil }),
+    cmd('Edit', 'Go to line…', goToLine, { keys: 'Ctrl+G', when: open }),
+    cmd('Code', 'Go to definition', () => goToDefinition(), { keys: 'F12', when: anvil }),
+    cmd('Code', 'Find references', () => findReferences(), { keys: 'Shift+F12', when: anvil }),
+    cmd('Code', 'Rename symbol…', () => renameSymbol(), { keys: 'F2', when: anvil }),
+    cmd('Code', 'Go to a function, type or test…', goToScope, { keys: 'Ctrl+Shift+O', when: anvil }),
+    cmd('Code', 'Add a node', () => openNodePalette(), { keys: 'Space', icon: 'plus', when: anvil }),
+    cmd('Run', 'Run', run, { keys: 'Ctrl+Enter', icon: 'play', when: anvil }),
+    cmd('Run', 'Stop', stop, { icon: 'stop', when: !!state.run }),
+    cmd('Run', 'Clear the output', () => consoleView.clear(), { icon: 'clear' }),
+    cmd('View', 'Files', () => showSide('files'), { keys: 'Ctrl+Shift+E', icon: 'files' }),
+    cmd('View', 'Search', () => showSide('search'), { keys: 'Ctrl+Shift+F', icon: 'search' }),
+    cmd('View', 'Source control', () => showSide('git'), { keys: 'Ctrl+Shift+G', icon: 'git' }),
+    cmd('View', 'Run and debug', () => showSide('debug'), { keys: 'Ctrl+Shift+D', icon: 'bug' }),
+    cmd('View', 'Tests', () => showSide('tests'), { icon: 'test' }),
+    cmd('View', 'Outline', () => showSide('outline'), { icon: 'list' }),
+    cmd('View', `${layout.graph ? 'Hide' : 'Show'} the graph`, () => toggleLayout('graph'), { keys: 'Ctrl+1', icon: 'graph' }),
+    cmd('View', `${layout.code ? 'Hide' : 'Show'} the code`, () => toggleLayout('code'), { keys: 'Ctrl+2', icon: 'code' }),
+    cmd('View', `${layout.sidebar ? 'Hide' : 'Show'} the sidebar`, () => toggleLayout('sidebar'), { keys: 'Ctrl+B' }),
+    cmd('View', `${layout.activity ? 'Hide' : 'Show'} the activity bar`, () => toggleLayout('activity')),
+    cmd('View', 'Show or hide the panel', togglePanel, { keys: 'Ctrl+J', icon: 'panel' }),
+    cmd('View', 'Agents', () => toggleLayout('agents'), { keys: 'Ctrl+I', icon: 'chat' }),
+    cmd('View', 'Full screen', toggleFullScreen, { keys: 'F11' }),
+    cmd('View', 'Next tab', () => cycleTab(1), { keys: 'Ctrl+Tab', when: docs.length > 1 }),
+    cmd('View', 'Previous tab', () => cycleTab(-1), { keys: 'Ctrl+Shift+Tab', when: docs.length > 1 }),
+    cmd('Anvil IDE', 'Settings', openSettings, { keys: 'Ctrl+,', icon: 'gear' }),
+    cmd('Anvil IDE', 'Check for updates…', () => updates.open(true)),
+  ].filter(Boolean);
+}
+
+function openCommandPalette() {
+  openPalette({ placeholder: 'Run a command…', items: commandList(), emptyText: 'No command matches' });
+}
+
+function goToLine() {
+  const lines = state.source.split('\n').length;
+  openPalette({
+    placeholder: `Line number, 1 to ${lines}`,
+    items: [],
+    emptyText: 'Type a line number and press Enter',
+    onEnter: (text) => {
+      const n = Number.parseInt(text, 10);
+      if (!(n >= 1)) return false;
+      if (viewMode() === 'graph') toggleLayout('code');
+      revealLine(Math.min(n, lines));
+      code.focus();
+      return true;
+    },
+  });
+}
+
+// ---- settings ----
+
+function openSettings() {
+  openDialog('Settings', (body, foot, close) => {
+    const row = (label, help, get, set) => {
+      const box = h('input', { type: 'checkbox', checked: get() });
+      box.addEventListener('change', () => set(box.checked));
+      return h('label.setting', box, h('span', h('span.setting-label', label), help ? h('span.setting-help', help) : null));
+    };
+    const view = (key, label, help) => row(label, help, () => layout[key], (v) => {
+      if (layout[key] !== v) toggleLayout(key);
+    });
+    const opt = (key, label, help) => row(label, help, () => settings[key], (v) => {
+      settings[key] = v;
+      saveSettings();
+    });
+    body.append(h('div.settings',
+      h('div.settings-group', 'Editing'),
+      view('suggest', 'Suggestions while typing', 'A strip of likely next words under the cursor; Tab takes the first'),
+      view('occurrences', 'Highlight the name under the cursor', 'Marks every place in the file that names the same thing'),
+      opt('formatOnSave', 'Format on save', 'Tidies .anvil files the way Format document does'),
+      h('div.settings-group', 'Running'),
+      opt('saveBeforeRun', 'Save files before running', 'A program reads the files it uses from disk'),
+      h('div.settings-group', 'Layout'),
+      view('graph', 'Graph', null),
+      view('code', 'Code', null),
+      view('sidebar', 'Sidebar', null),
+      view('activity', 'Activity bar', null),
+      view('problems', 'Problems tab', null),
+      view('runInfo', 'Run details (timing)', null),
+      h('div.settings-group', 'Updates'),
+      row('Check for updates on start', null, () => updates.auto, (v) => (updates.auto = v))));
+    foot.append(h('div.grow'), h('button.btn.btn-primary', { onclick: close }, 'Done'));
+  }, { width: '520px' });
 }
 
 function goToScope() {
@@ -1897,8 +2356,37 @@ const files = new FilesView($('files-body'), {
 });
 
 // views add themselves here: {shown(focus)}
+const search = new SearchView($('search-body'), {
+  api,
+  prefs,
+  savePrefs,
+  openAt: async (rel, line, col, length) => {
+    const doc = await openFile(rel, { focus: true });
+    if (!doc) return;
+    const start = offsetOfLine(line) + col - 1;
+    revealOffset(start, start + length);
+  },
+  openDocs: () => docs.map((d) => ({ rel: relPath(d.path), doc: d })),
+  replaceInDoc: (doc, text) => {
+    if (doc === state.doc) commit(text);
+    else {
+      doc.undo.push(doc.source);
+      doc.source = text;
+      renderTabs();
+    }
+  },
+});
+
+/** the selected text, when it is short enough to search for */
+function selectedText() {
+  if (document.activeElement !== code.input) return '';
+  const t = code.input.value.slice(code.input.selectionStart, code.input.selectionEnd);
+  return t && !t.includes('\n') && t.length < 200 ? t : '';
+}
+
 const sideViews = {
   files: { shown: (focus) => focus && files.list.focus() },
+  search: { shown: (focus) => search.shown(focus, selectedText()), within: (dir) => search.within(dir) },
   outline: { shown: () => {} },
 };
 
@@ -1936,6 +2424,7 @@ function setupViews() {
     b.addEventListener('click', () => showSide(b.dataset.side, { toggle: true }));
   }
   $('btn-settings').prepend(icon('gear'));
+  $('btn-settings').addEventListener('click', openSettings);
   const btn = (id, name, fn) => {
     $(id).prepend(icon(name));
     $(id).addEventListener('click', fn);
