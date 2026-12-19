@@ -9,6 +9,7 @@
 // the programs compared with Python and C++, and the changelog. What the site
 // shows is what Anvil does.
 
+import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync, mkdirSync, rmSync, readdirSync, cpSync, statSync, existsSync } from 'node:fs';
 import { join, dirname, relative, basename, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -402,7 +403,14 @@ for (const page of pages(out)) {
     if (!(name in fill)) throw new Error(`${relative(out, page)} asks for <!--@${name}-->, which nothing makes`);
     return fill[name];
   });
-  writeFileSync(page, html);
+  // stylesheet and script addresses carry a hash of the file, so a browser
+  // never pairs a new page with an old cached file
+  const stamped = html.replace(/((?:src|href)=")([^":]*?(?:site|play)\.(?:css|js))"/g, (all, attr, url) => {
+    const file = join(dirname(page), url);
+    if (!existsSync(file)) return all;
+    return `${attr}${url}?v=${createHash('sha256').update(readFileSync(file)).digest('hex').slice(0, 10)}"`;
+  });
+  writeFileSync(page, stamped);
 }
 
 // the examples for the playground's menu
