@@ -8,7 +8,7 @@ import http from 'node:http';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { StringDecoder } from 'node:string_decoder';
-import { readFileSync, writeFileSync, existsSync, statSync, readdirSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, statSync, readdirSync, mkdirSync, createReadStream } from 'node:fs';
 import { join, resolve, dirname, basename, extname, sep } from 'node:path';
 import { homedir } from 'node:os';
 import { compile, VERSION } from './compiler.js';
@@ -126,7 +126,8 @@ export async function startEditor({ file = null, folder = null, open = true, por
 
   const send = (res, status, body, type = 'application/json; charset=utf-8') => {
     const data = typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body);
-    res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+    // cross-origin isolated: the debugger pauses a program with shared memory
+    res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp', 'Cross-Origin-Resource-Policy': 'same-origin' });
     res.end(data);
   };
 
@@ -184,6 +185,14 @@ export async function startEditor({ file = null, folder = null, open = true, por
     }
   };
 
+  // terminal panel shells, by id
+  const terminals = new Map();
+  const VENDOR = {
+    'xterm.mjs': ['@xterm/xterm', 'lib', 'xterm.mjs'],
+    'xterm.css': ['@xterm/xterm', 'css', 'xterm.css'],
+    'addon-fit.mjs': ['@xterm/addon-fit', 'lib', 'addon-fit.mjs'],
+  };
+
   const startRun = async (body) => {
     const source = String(body.source ?? '');
     const path = body.path ? anvilPath(body.path) : null;
@@ -196,14 +205,22 @@ export async function startEditor({ file = null, folder = null, open = true, por
     const t0 = Date.now();
     let built;
     try {
-      built = buildC(result.c, { cdeps: result.ir.cdeps });
+      // run options: a release build drops overflow checks, unchecked drops every check
+      const mode = body.mode === 'release' || body.mode === 'unchecked' ? body.mode : 'normal';
+      built = buildC(result.c, { cdeps: result.ir.cdeps, fast: mode !== 'normal', unchecked: mode === 'unchecked' });
     } catch (error) {
       return { ok: false, error: error.message };
     }
     const id = randomBytes(8).toString('hex');
-    const child = spawn(built.path, [], {
+    const args = Array.isArray(body.args) ? body.args.map(String) : [];
+    let input = null;
+    if (body.input) {
+      input = workspace.path(body.input, { inside: false });
+      if (!existsSync(input) || !statSync(input).isFile()) return { ok: false, error: `the input file does not exist: ${input}` };
+    }
+    const child = spawn(built.path, args, {
       cwd: path ? dirname(path) : process.cwd(),
-      env: { ...process.env, ANVIL_EDITOR: '1', TERM: 'xterm-256color', COLUMNS: '100', LINES: '40', NO_COLOR: '' },
+      env: { ...process.env, ANVIL_EDITOR: '1', TERM: 'xterm-256color', COLUMNS: '100', LINES: '40', NO_COLOR: '', ...(body.stats ? { ANVIL_STATS: '1' } : {}) },
       stdio: ['pipe', 'pipe', 'pipe'],
       windowsHide: true,
     });
@@ -233,10 +250,11 @@ export async function startEditor({ file = null, folder = null, open = true, por
       errBuffer += errDecoder.write(chunk);
       // markers from the runtime: \x1b]anvil;ask\x07 and \x1b]anvil;crash;LINE\x07
       let match;
-      const marker = /\x1b\]anvil;(ask|crash;(\d+))\x07/;
+      const marker = /\x1b\]anvil;(ask|crash;(\d+)|stats;(\d+);(\d+);([\d.]+))\x07/;
       while ((match = marker.exec(errBuffer))) {
         if (match.index > 0) emit({ type: 'err', data: errBuffer.slice(0, match.index) });
         if (match[1] === 'ask') emit({ type: 'ask' });
+        else if (match[1].startsWith('stats')) emit({ type: 'stats', peak: Number(match[3]), heap: Number(match[4]), cpu: Number(match[5]) });
         else emit({ type: 'crash', line: Number(match[2]) });
         errBuffer = errBuffer.slice(match.index + match[0].length);
       }
@@ -256,15 +274,49 @@ export async function startEditor({ file = null, folder = null, open = true, por
       setTimeout(() => runs.delete(id), 60_000);
     });
     child.stdin.on('error', () => {});
-    return { ok: true, id, build: { cached: built.cached, ms: Date.now() - t0 } };
+    // input from a file instead of typed lines
+    if (input) createReadStream(input).on('error', () => child.stdin.end()).pipe(child.stdin);
+    return { ok: true, id, build: { cached: built.cached, ms: Date.now() - t0 }, typed: !input };
   };
 
   const api = async (req, res, url) => {
-    // EventSource cannot send headers, so /api/alive and /api/watch pass the token in the URL
+    // EventSource cannot send headers, so /api/alive, /api/watch and terminal events pass the token in the URL
     const given = Buffer.from(String(req.headers['x-anvil-token'] || url.searchParams.get('token') || ''));
     const expected = Buffer.from(token);
     if (given.length !== expected.length || !timingSafeEqual(given, expected)) return send(res, 403, { error: 'Missing or wrong token' });
     const route = `${req.method} ${url.pathname}`;
+    const termMatch = url.pathname.match(/^\/api\/term\/([0-9a-f]{16})\/(events|input|resize|kill)$/);
+    if (termMatch) {
+      const term = terminals.get(termMatch[1]);
+      if (!term) return send(res, 404, { error: 'no such terminal' });
+      if (termMatch[2] === 'events' && req.method === 'GET') {
+        res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store' });
+        const write = (event) => res.write(`data: ${JSON.stringify(event)}\n\n`);
+        // a page that reconnects sees what was already written
+        if (term.backlog) write({ type: 'data', data: term.backlog });
+        if (term.done) {
+          write({ type: 'exit', code: term.code });
+          return res.end();
+        }
+        term.listeners.add(write);
+        clearTimeout(term.idle);
+        req.on('close', () => {
+          term.listeners.delete(write);
+          // a shell no window shows any more ends after a while
+          if (!term.listeners.size) term.idle = setTimeout(() => !term.listeners.size && term.kill(), 30_000);
+        });
+        return;
+      }
+      if (req.method !== 'POST') return send(res, 405, { error: 'Method not allowed' });
+      const body = await readBody(req);
+      if (termMatch[2] === 'input') term.write(body.data ?? '');
+      else if (termMatch[2] === 'resize') term.resize(Number(body.cols), Number(body.rows));
+      else {
+        term.kill();
+        setTimeout(() => terminals.delete(term.id), 3000);
+      }
+      return send(res, 200, { ok: true });
+    }
     const runMatch = url.pathname.match(/^\/api\/run\/([0-9a-f]{16})\/(events|input|stop)$/);
     if (runMatch) {
       const run = runs.get(runMatch[1]);
@@ -464,6 +516,21 @@ export async function startEditor({ file = null, folder = null, open = true, por
       }
       case 'POST /api/run':
         return send(res, 200, await startRun(await readBody(req)));
+      case 'POST /api/term': {
+        const { Terminal } = await import('./terminal.js');
+        const body = await readBody(req);
+        const term = new Terminal({ cwd: workspace.root, cols: Number(body.cols) || 80, rows: Number(body.rows) || 24 });
+        terminals.set(term.id, term);
+        term.child.on('close', () => setTimeout(() => terminals.delete(term.id), 60_000));
+        return send(res, 200, { id: term.id, pty: term.pty, shell: term.shell, note: term.note || null });
+      }
+      case 'POST /api/test': {
+        const { runTests } = await import('./testrun.js');
+        const body = await readBody(req);
+        const file = workspace.path(body.path, { inside: false });
+        const source = typeof body.source === 'string' ? body.source : readSource(file);
+        return send(res, 200, await runTests({ file, source, packages: packagesFor(file).packages, only: body.only || null }));
+      }
       case 'GET /api/update': {
         const { checkForUpdate } = await import('./updater.js');
         const fresh = url.searchParams.get('fresh') === '1';
@@ -541,6 +608,11 @@ export async function startEditor({ file = null, folder = null, open = true, por
       if (url.pathname === '/' || url.pathname === '/index.html') return send(res, 200, page(), MIME['.html']);
       if (url.pathname === '/favicon.ico') return serveFile(res, EDITOR_DIR, 'assets/favicon-64.png');
       if (url.pathname.startsWith('/editor/')) return serveFile(res, EDITOR_DIR, decodeURIComponent(url.pathname.slice('/editor/'.length)));
+      if (url.pathname.startsWith('/vendor/xterm/')) {
+        const v = VENDOR[url.pathname.slice('/vendor/xterm/'.length)];
+        if (!v) return send(res, 404, 'Not found', 'text/plain');
+        return serveFile(res, join(ROOT, 'node_modules', v[0], v[1]), v[2]);
+      }
       if (url.pathname.startsWith('/src/')) {
         const name = url.pathname.slice('/src/'.length);
         if (!BROWSER_SRC.has(name)) return send(res, 404, 'Not found', 'text/plain');
@@ -572,6 +644,7 @@ export async function startEditor({ file = null, folder = null, open = true, por
   }
   const stop = () => {
     for (const run of runs.values()) if (!run.done) run.child.kill('SIGKILL');
+    for (const term of terminals.values()) term.kill();
     if (stopWatching) stopWatching();
     server.close();
     process.exit(0);

@@ -18,7 +18,9 @@
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
+#define PSAPI_VERSION 2 /* K32GetProcessMemoryInfo, from kernel32 */
 #include <windows.h>
+#include <psapi.h>
 #include <conio.h>
 #include <io.h>
 #include <process.h>
@@ -51,6 +53,7 @@ static bool anv_line_buffered = false;
 static bool anv_color_out = false;  /* colours in what the program prints */
 static bool anv_color_err = false;  /* colours in crash reports */
 static bool anv_editor = false;     /* running inside the Anvil editor: send it markers */
+static bool anv_stats = false;      /* ANVIL_STATS: report time and memory at the end */
 static int anv_argc = 0;
 static char **anv_argv = NULL;
 static double anv_start; /* monotonic seconds when the program started */
@@ -432,6 +435,8 @@ static void report(int line, const char *message) {
   }
 }
 
+static void report_stats(void);
+
 void anv_crash(int line, const char *fmt, ...) {
   char message[2048];
   va_list ap;
@@ -440,6 +445,7 @@ void anv_crash(int line, const char *fmt, ...) {
   va_end(ap);
   if (n >= (int)sizeof message) memcpy(message + sizeof message - 4, "...", 4);
   report(line, message);
+  report_stats();
   fflush(stderr);
   _exit(1);
 }
@@ -1346,6 +1352,9 @@ static void catch_stack_overflow(void) {
 }
 #else
 #include <sys/resource.h>
+#ifdef __APPLE__
+#include <mach/mach.h>
+#endif
 
 static char *stack_top;
 static size_t stack_size;
@@ -1422,6 +1431,8 @@ void anv_init(int argc, char **argv) {
   anv_out.is_out = true;
   const char *editor = getenv("ANVIL_EDITOR");
   anv_editor = editor && *editor && *editor != '0';
+  const char *stats = getenv("ANVIL_STATS");
+  anv_stats = stats && *stats && *stats != '0';
   anv_line_buffered = isatty(1) || anv_editor || getenv("ANVIL_STREAM");
   bool no_color = getenv("NO_COLOR") != NULL;
   anv_color_out = !no_color && (isatty(1) || anv_editor);
@@ -1443,9 +1454,67 @@ void anv_init(int argc, char **argv) {
 #endif
 }
 
+/* ANVIL_STATS (Anvil IDE's run options): peak memory, the garbage-collected heap
+   and CPU time, as a marker on stderr: \033]anvil;stats;PEAK;HEAP;SECONDS\007 */
+static void report_stats(void) {
+  if (!anv_stats) return;
+  long long peak = 0;
+  double cpu = 0;
+#ifdef _WIN32
+  PROCESS_MEMORY_COUNTERS pmc;
+  if (K32GetProcessMemoryInfo(GetCurrentProcess(), &pmc, sizeof pmc)) peak = (long long)pmc.PeakWorkingSetSize;
+  FILETIME created, ended, kernel, user;
+  if (GetProcessTimes(GetCurrentProcess(), &created, &ended, &kernel, &user)) {
+    ULARGE_INTEGER k, u;
+    k.LowPart = kernel.dwLowDateTime;
+    k.HighPart = kernel.dwHighDateTime;
+    u.LowPart = user.dwLowDateTime;
+    u.HighPart = user.dwHighDateTime;
+    cpu = (double)(k.QuadPart + u.QuadPart) / 1e7;
+  }
+#else
+  struct rusage ru;
+  if (getrusage(RUSAGE_SELF, &ru) == 0) {
+    cpu = (double)ru.ru_utime.tv_sec + ru.ru_utime.tv_usec / 1e6 + (double)ru.ru_stime.tv_sec + ru.ru_stime.tv_usec / 1e6;
+#ifdef __APPLE__
+    peak = (long long)ru.ru_maxrss; /* bytes */
+#else
+    peak = (long long)ru.ru_maxrss * 1024; /* kilobytes */
+#endif
+  }
+  /* ru_maxrss also counts the process this one was started from (before exec);
+     these counters start at exec */
+#if defined(__linux__)
+  FILE *status = fopen("/proc/self/status", "r");
+  if (status) {
+    char row[256];
+    while (fgets(row, sizeof row, status)) {
+      if (strncmp(row, "VmHWM:", 6) == 0) {
+        peak = atoll(row + 6) * 1024;
+        break;
+      }
+    }
+    fclose(status);
+  }
+#elif defined(__APPLE__) && defined(TASK_VM_INFO_REV2_COUNT)
+  task_vm_info_data_t vm;
+  mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
+  if (task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&vm, &count) == KERN_SUCCESS && count >= TASK_VM_INFO_REV2_COUNT) peak = (long long)vm.ledger_phys_footprint_peak;
+#endif
+#endif
+  long long heap = 0;
+#ifndef ANVIL_NO_GC
+  heap = (long long)GC_get_heap_size();
+#endif
+  char buf[160];
+  int n = snprintf(buf, sizeof buf, "\033]anvil;stats;%lld;%lld;%.4f\007", peak, heap, cpu);
+  if (n > 0 && write(2, buf, (size_t)n) < 0) {}
+}
+
 void anv_exit(int code) {
   anv_out_flush();
   restore_terminal();
+  report_stats();
   fflush(stderr);
   _exit(code);
 }

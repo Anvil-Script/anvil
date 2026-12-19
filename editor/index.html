@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Anvil IDE</title>
 <link rel="icon" href="/editor/assets/favicon-64.png">
+<link rel="stylesheet" href="/vendor/xterm/xterm.css">
 <link rel="stylesheet" href="/editor/css/editor.css">
 <!--ANVIL_CONFIG-->
 </head>
@@ -34,7 +35,10 @@
       <button class="icon-btn" id="btn-layout" data-tip="Layout and panels"></button>
       <div class="tb-sep"></div>
       <button class="icon-btn" id="btn-format" data-tip="Format document" data-keys="Shift+Alt+F"></button>
-      <button class="btn btn-primary" id="btn-run" data-tip="Run" data-keys="Ctrl+Enter"><span class="btn-icon"></span><span>Run</span></button>
+      <div class="run-split">
+        <button class="btn btn-primary" id="btn-run" data-tip="Run" data-keys="Ctrl+Enter"><span class="btn-icon"></span><span id="run-label">Run</span></button>
+        <button class="btn btn-primary run-more" id="btn-run-more" data-tip="Run options and debugging" aria-label="Run options and debugging"></button>
+      </div>
       <button class="btn" id="btn-stop" data-tip="Stop" hidden><span class="btn-icon"></span><span>Stop</span></button>
     </div>
   </header>
@@ -115,6 +119,7 @@
           <button role="tab" class="panel-tab" data-panel="output">Output</button>
           <button role="tab" class="panel-tab" id="tab-problems" data-panel="problems">Problems <span class="count" id="problem-count">0</span></button>
           <button role="tab" class="panel-tab" id="tab-references" data-panel="references" hidden>References <span class="count" id="ref-count">0</span></button>
+          <button role="tab" class="panel-tab" id="tab-terminal" data-panel="terminal">Terminal</button>
           <div class="panel-spacer"></div>
           <span class="run-status" id="run-status"></span>
           <button class="icon-btn small" id="btn-clear" data-tip="Clear output"></button>
@@ -123,6 +128,7 @@
         <div class="panel-body" id="panel-output" data-panel="output"></div>
         <div class="panel-body" id="panel-problems" data-panel="problems" hidden></div>
         <div class="panel-body" id="panel-references" data-panel="references" hidden></div>
+        <div class="panel-body panel-terminal" id="panel-terminal" data-panel="terminal" hidden></div>
       </section>
     </div>
     <div class="splitter splitter-v" id="split-agents"></div>
