@@ -66,7 +66,8 @@ function marked(text, hits) {
 /**
  * items: [{group, label, detail, icon, keywords, run}]
  */
-export function openPalette({ placeholder, context, items, emptyText = 'Nothing matches' }) {
+/** onEnter(text): for palettes that take typed text (Go to line); return true to close */
+export function openPalette({ placeholder, context, items, emptyText = 'Nothing matches', onEnter = null }) {
   const input = h('input', { placeholder, spellcheck: false, autocomplete: 'off', 'aria-label': placeholder });
   const list = h('div.palette-list', { role: 'listbox' });
   const box = h('div.palette', input, context ? h('div.palette-context', ...context) : null, list);
@@ -127,6 +128,10 @@ export function openPalette({ placeholder, context, items, emptyText = 'Nothing 
       setActive(active - 1);
     } else if (e.key === 'Enter') {
       e.preventDefault();
+      if (onEnter && !shown.length) {
+        if (onEnter(input.value.trim())) close();
+        return;
+      }
       pick(active);
     } else if (e.key === 'Escape') {
       e.preventDefault();
