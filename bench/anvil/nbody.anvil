@@ -1,4 +1,4 @@
--- Physics: simulate the four outer planets and the Sun for 300,000 steps
+-- Physics: simulate the four outer planets and the Sun for 1,000,000 steps
 -- and report the system's energy before and after.
 type Body
     x: float
@@ -65,6 +65,6 @@ sun.vx = -px / SOLAR_MASS
 sun.vy = -py / SOLAR_MASS
 sun.vz = -pz / SOLAR_MASS
 print("{energy(bodies):.9}")
-for _ in 0..300_000
+for _ in 0..1_000_000
     advance(bodies, 0.01)
 print("{energy(bodies):.9}")

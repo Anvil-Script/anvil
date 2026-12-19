@@ -1,16 +1,28 @@
 # Anvil benchmarks
 
-Best of 9 runs (sieve re-run alone after a run disturbed by other load) on this machine (Intel(R) Core(TM) i5-8265U CPU @ 1.60GHz). Every language printed the same answer.
+Whole-process wall time, including starting the program. Every version printed the same answer before timing. Rounds are taken in turn across the languages; 11 rounds for compiled programs, 5 for Python. The table shows the median.
 
-| Program | Anvil | Anvil (checked) | C / C++ (-O2) | Rust (-O) | Python 3 | Anvil vs Python |
-|---|---:|---:|---:|---:|---:|---:|
-| collatz | 55 ms | 74 ms | 43 ms | 35 ms | 5346 ms | 98× faster |
-| fib | 4 ms | 1 ms | 5 ms | 8 ms | 304 ms | 78× faster |
-| logs | 188 ms | 206 ms | 225 ms | 271 ms | 1171 ms | 6× faster |
-| mandelbrot | 40 ms | 41 ms | 41 ms | 42 ms | 4791 ms | 121× faster |
-| nbody | 18 ms | 23 ms | 22 ms | 17 ms | 2153 ms | 117× faster |
-| orders | 27 ms | 28 ms | 17 ms | 16 ms | 521 ms | 19× faster |
-| sieve | 12 ms | 12 ms | 12 ms | 12 ms | 1079 ms | 87× faster |
-| words | 181 ms | 184 ms | 96 ms | 155 ms | 1226 ms | 7× faster |
+Machine: Intel(R) Core(TM) i5-8265U CPU @ 1.60GHz, 8 threads, 3.7 GB, Linux 7.3.8-zen1-1-zen, 2026-12-19.
 
-`Anvil` is built with `--unchecked`: no bounds, overflow, none or division checks, like the C and C++ programs (Rust keeps its bounds checks), and tuned for this CPU with -O3 -march=native. `Anvil (checked)` is the default build (-O3, portable), with every safety check on.
+Tools: Anvil 0.1.0010; gcc (GCC) 16.2.1 20260810; rustc 1.100.1 (20ddd0171 2026-11-25) (Arch Linux rust 1:1.100.1-1); Python 3.14.10.
+
+| Program | Anvil | Anvil, checked | C / C++ | Rust | Python |
+|---|---:|---:|---:|---:|---:|
+| collatz | 58.5 ms | 73.5 ms | 47.4 ms | 34 ms | 5802 ms |
+| fib | 47.5 ms | 80.1 ms | 50.3 ms | 104.1 ms | 7635.8 ms |
+| logs | 223.2 ms | 228 ms | 271.8 ms | 275.3 ms | 1193.5 ms |
+| mandelbrot | 93.3 ms | 99 ms | 94.5 ms | 97.2 ms | 11495.7 ms |
+| nbody | 63.2 ms | 75.1 ms | 53.5 ms | 57 ms | 7785.9 ms |
+| orders | 107.9 ms | 107.7 ms | 52.2 ms | 41.7 ms | 1959.2 ms |
+| sieve | 251.3 ms | 256.6 ms | 253.2 ms | 246.4 ms | 5161.1 ms |
+| words | 202.8 ms | 213.5 ms | 104.7 ms | 177 ms | 1475.9 ms |
+
+Builds:
+
+- Anvil: `anvil build --unchecked (-O3 -march=native, no checks)`
+- Anvil, checked: `anvil build (-O3, every check on, portable)`
+- C / C++: `gcc -O3 -march=native`
+- Rust: `rustc -C opt-level=3 -C target-cpu=native`
+- Python: `python3`
+
+Every time measured is in `results.json`. To measure again on your machine: `node bench/run.js`.

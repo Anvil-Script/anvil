@@ -1,4 +1,4 @@
-W, H, MAX_ITER = 600, 400, 200
+W, H, MAX_ITER = 900, 600, 200
 total = 0
 for py in range(H):
     for px in range(W):

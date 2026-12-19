@@ -1,5 +1,5 @@
 fn main() {
-    let n: usize = 5_000_000;
+    let n: usize = 20_000_000;
     let mut is_prime = vec![true; n + 1];
     is_prime[0] = false;
     is_prime[1] = false;

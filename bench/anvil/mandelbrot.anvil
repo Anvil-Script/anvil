@@ -1,6 +1,6 @@
--- Total iterations over a 600 x 400 Mandelbrot grid.
-let W = 600
-let H = 400
+-- Total iterations over a 900 x 600 Mandelbrot grid.
+let W = 900
+let H = 600
 let MAX_ITER = 200
 var total = 0
 for py in 0..H

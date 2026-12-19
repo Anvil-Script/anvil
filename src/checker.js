@@ -1876,6 +1876,14 @@ class Checker {
       else if (t.k === 'list' && LIST_METHODS.includes(n.name)) help = `call it: \`.${n.name}(...)\``;
       else if (t.k === 'text' && STR_METHODS.includes(n.name)) help = `call it: \`.${n.name}()\``;
       else if (['length', 'size', 'count'].includes(n.name)) help = 'use `.len`';
+      else {
+        // a misspelt property or method: `xs.lenght` -> `.len`
+        const own = { list: [...LIST_METHODS, 'first', 'last'], text: STR_METHODS, map: MAP_METHODS, set: ['add', 'remove', 'has', 'union', 'intersect', 'minus', 'to_list', 'copy', 'clear'] }[t.k];
+        const names = own ? [...own, 'len', 'is_empty'] : [];
+        // close in spelling, or starting with a member's name (`lenght` starts with `len`)
+        const guess = own ? closest(n.name, names) || names.find((c) => c.length >= 3 && n.name.toLowerCase().startsWith(c)) : null;
+        if (guess) help = ['len', 'is_empty', 'first', 'last'].includes(guess) ? `did you mean \`.${guess}\`?` : `did you mean \`.${guess}()\`?`;
+      }
       this.error(ctx, n, `${ty(t)} has no field \`${n.name}\``, help);
       return null;
     }

@@ -1,4 +1,4 @@
-// Serves site/ as GitHub Pages does (under /anvil/), opens the playground in
+// Serves the built site (_site/) as GitHub Pages does (under /anvil/), opens the playground in
 // headless Firefox and drives it: run, errors while typing, input, stop,
 // share links and a phone-sized screen. Run `node scripts/build-site.mjs` first.
 // Usage: node tests/ui/site.mjs [out-dir]
@@ -10,7 +10,7 @@ import { mkdirSync } from 'node:fs';
 import { join, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const site = join(dirname(fileURLToPath(import.meta.url)), '../../site');
+const site = join(dirname(fileURLToPath(import.meta.url)), '../../_site');
 const outDir = process.argv[2] || '/tmp/anvil-site-shots';
 mkdirSync(outDir, { recursive: true });
 
@@ -160,7 +160,8 @@ await page.click('#share');
 await wait(400);
 const link = page.url();
 expect(link.includes('#code=z') || link.includes('#code=r'), 'Share puts the program in the address');
-await page.goto(base);
+// leave through a blank page, so the link is opened as a fresh load
+await page.goto('about:blank');
 await page.goto(link, { waitUntil: 'load' });
 await page.waitForSelector('.code-editor .ln');
 await wait(400);
@@ -184,29 +185,53 @@ await shot('play-phone');
 const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 expect(overflow <= 0, `nothing sticks out sideways on a phone (${overflow}px)`);
 
-// the home page links to the playground
-await page.setViewport({ width: 1440, height: 900 });
-await page.goto(base, { waitUntil: 'load' });
-expect(await page.$('a[href="play/"]') !== null, 'the home page links to the playground');
-expect(await waitFor(async () => (await page.$$('.code-bar .try')).length === 3, 3000), 'the three examples that run in a browser have playground links');
-const tryLink = await page.$eval('.code-bar .try', (a) => a.href);
-await page.goto(tryLink, { waitUntil: 'load' });
-await page.waitForSelector('.code-editor .ln');
-await wait(300);
-await run();
-expect((await output()).trim() === '2 items, 8.33', `the first example prints what the home page shows (${JSON.stringify((await output()).trim())})`);
-// the test example opens with a Run tests button
-await page.goto(base, { waitUntil: 'load' });
-await waitFor(async () => (await page.$$('.code-bar .try')).length === 3, 3000);
-const testLink = await page.$$eval('.code-bar .try', (as) => as[as.length - 1].href);
-await page.goto(testLink, { waitUntil: 'load' });
-await page.waitForSelector('.code-editor .ln');
+// a program with tests shows Run tests, and the tests run
+await setCode('fn add(a: int, b: int) -> int = a + b\n\ntest "adding"\n    assert add(2, 2) == 4\n    assert add(-1, 1) == 0\n');
 await wait(300);
 expect(await page.$eval('#run-tests', (b) => !b.hidden), 'a program with tests shows Run tests');
 await page.click('#run-tests');
 await waitFor(async () => /Finished|Stopped/.test(await status()));
-expect(/tests? passed/.test(await output()), `and its tests pass (${JSON.stringify((await output()).trim().split('\n').pop())})`);
+expect(/1 test passed/.test(await output()), `and its tests pass (${JSON.stringify((await output()).trim().split('\n').pop())})`);
 await shot('play-tests');
+
+// the home page: each example links to the playground, and the playground prints
+// what the card shows (examples that ask for input are left out here)
+await page.setViewport({ width: 1440, height: 900 });
+await page.goto(base, { waitUntil: 'load' });
+expect(await page.$('a[href="play/"]') !== null, 'the home page links to the playground');
+const cards = await page.$$eval('article.ex', (els) => els.map((el) => ({
+  name: el.querySelector('h3').textContent,
+  link: el.querySelector('.ex-links a').href,
+  out: el.querySelector('.ex-out code')?.textContent ?? null,
+  asks: !!el.querySelector('.ex-out .a-dim'),
+})));
+expect(cards.length >= 10 && cards.every((c) => c.link.includes('play/#example=' + c.name)), `every example card links to its playground page (${cards.length} cards)`);
+for (const card of cards.filter((c) => c.out !== null && !c.asks)) {
+  await page.goto('about:blank');
+  await page.goto(card.link, { waitUntil: 'load' });
+  await page.waitForSelector('.code-editor .ln');
+  await wait(300);
+  await run();
+  const got = (await output()).trim().split('\n');
+  const want = card.out.trim().split('\n');
+  // long output is cut on the card, with a line saying how many more there are
+  const more = /^… (\d+) more lines?$/.exec(want[want.length - 1]);
+  if (more) want.pop();
+  const at = want.findIndex((line, i) => line !== got[i]);
+  const same = at < 0 && got.length === want.length + (more ? Number(more[1]) : 0);
+  expect(same, `${card.name}: the playground prints what the home page shows` + (same ? '' : ` (line ${at + 1}: ${JSON.stringify(got[at])} vs ${JSON.stringify(want[at])}; ${got.length} vs ${want.length} lines)`));
+}
+
+// the playground shown inside the home page runs
+await page.goto(base + '#try', { waitUntil: 'load' });
+await wait(800);
+const embed = await (await page.waitForSelector('#try iframe')).contentFrame();
+await embed.waitForSelector('.code-editor .ln');
+expect(await embed.$eval('html', (el) => el.classList.contains('embed')), 'the embedded playground is in embed mode');
+expect(await embed.$eval('.site-header', (el) => getComputedStyle(el).display === 'none'), 'and hides its page header');
+await embed.click('#run');
+await waitFor(async () => (await embed.$eval('#out', (el) => el.textContent)).includes('FizzBuzz'), 8000);
+expect((await embed.$eval('#out', (el) => el.textContent)).includes('14 FizzBuzz'), 'the embedded playground runs fizzbuzz');
 await page.goto(base + '#language', { waitUntil: 'load' });
 await wait(1200);
 await shot('home-language');

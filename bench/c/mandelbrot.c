@@ -1,7 +1,7 @@
 #include <stdio.h>
 #include <stdint.h>
 int main(void) {
-  const int64_t W = 600, H = 400, MAX_ITER = 200;
+  const int64_t W = 900, H = 600, MAX_ITER = 200;
   int64_t total = 0;
   for (int64_t py = 0; py < H; py++)
     for (int64_t px = 0; px < W; px++) {

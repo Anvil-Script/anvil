@@ -1,0 +1,4 @@
+-- expect: has no field `lenght`
+-- expect: did you mean `.len`?
+let xs = [1, 2, 3]
+print(xs.lenght)

@@ -1,5 +1,5 @@
 fn main() {
-    let (w, h, max_iter) = (600i64, 400i64, 200i64);
+    let (w, h, max_iter) = (900i64, 600i64, 200i64);
     let mut total = 0i64;
     for py in 0..h {
         for px in 0..w {

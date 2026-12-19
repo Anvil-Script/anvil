@@ -1,4 +1,7 @@
 #include <stdio.h>
-#include <stdint.h>
-static int64_t fib(int64_t n) { return n < 2 ? n : fib(n - 1) + fib(n - 2); }
-int main(void) { printf("%lld\n", (long long)fib(32)); return 0; }
+static long long calls = 0;
+static long long fib(long long n) {
+  calls++;
+  return n < 2 ? n : fib(n - 1) + fib(n - 2);
+}
+int main(void) { long long r = fib(37); printf("%lld %lld\n", r, calls); return 0; }

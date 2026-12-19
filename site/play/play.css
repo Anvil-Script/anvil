@@ -157,3 +157,10 @@ textarea.code-input::selection { background: rgba(255, 255, 255, 0.24); color: t
   .select select { width: 100%; max-width: none; }
   .play-actions kbd { display: none; }
 }
+
+/* inside the main page's preview: only the workspace */
+.embed .site-header, .embed .play-title, .embed .play-foot, .embed #share { display: none; }
+.embed .play { padding: 10px; max-width: none; }
+.embed .play-bar { padding: 0 0 10px; }
+.embed .play-grid { border-radius: 10px; min-height: 0; }
+.embed body { min-height: 100vh; }

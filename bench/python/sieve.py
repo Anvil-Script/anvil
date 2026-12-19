@@ -1,4 +1,4 @@
-N = 5_000_000
+N = 20_000_000
 is_prime = [True] * (N + 1)
 is_prime[0] = False
 is_prime[1] = False

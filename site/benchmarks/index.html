@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Benchmarks · Anvil</title>
+<meta name="description" content="Anvil, C, C++, Rust and Python on eight programs: every time measured, the method, the builds and how to measure again.">
+<meta name="theme-color" content="#ffffff">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Anvil">
+<meta property="og:description" content="A statically typed language that reads like Python and compiles to native code through C.">
+<meta property="og:url" content="https://anvil-script.github.io/anvil/">
+<meta property="og:image" content="https://anvil-script.github.io/anvil/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
+<link rel="preload" href="../assets/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../assets/jetbrains-mono-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../assets/site.css">
+<script>
+  document.documentElement.classList.add('js');
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('still');
+</script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to the content</a>
+
+<header class="site-header">
+  <div class="wrap header-row">
+    <a class="brand" href="../" aria-label="Anvil home page">
+      <svg viewBox="135 568 1411 858" aria-hidden="true"><path fill-rule="evenodd" d="M422 569H1310V962H422Z M477 626L572 663V683L477 720V702L546 673L477 646Z M591 725H695V744H591Z"/><path d="M135 646H373V884Z"/><path d="M1358 656L1546 765L1358 873Z"/><path d="M652 1010H1106V1060C1106 1080 1102 1174 1189 1245H569C656 1174 652 1080 652 1060Z"/><path d="M325 1295H1422V1426H325Z"/></svg>
+      <span>Anvil</span>
+    </a>
+    <nav class="nav" aria-label="Sections">
+      <a href="../#program">Language</a>
+      <a href="../benchmarks/">Benchmarks</a>
+      <a href="../#ide">Anvil IDE</a>
+      <a href="../play/">Playground</a>
+      <a href="../changelog/">Changes</a>
+    </nav>
+    <div class="header-actions">
+      <a class="icon-link" href="https://github.com/Anvil-Script/anvil" aria-label="Anvil on GitHub">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+      </a>
+      <a class="btn primary small" href="../#download">Download</a>
+    </div>
+  </div>
+</header>
+
+<main id="content">
+  <section class="page-head c-green">
+    <div class="wrap">
+      <p class="label">Benchmarks</p>
+      <h1>Benchmarks</h1>
+      <p class="intro">Eight programs, each written in Anvil, C or C++, Rust and Python, built and timed by <code>bench/run.js</code>. Every version prints the same answer. This page shows every result, how it was measured and how to measure again.</p>
+    </div>
+  </section>
+  <section class="c-green" aria-labelledby="chart-title">
+    <div class="wrap">
+      <h2 id="chart-title">Time relative to C and C++</h2>
+      <div class="chart-card">
+        <div class="legend"><!--@bench-legend--></div>
+        <div class="chart"><!--@bench-chart--></div>
+        <p class="chart-summary"><!--@bench-summary--></p>
+      </div>
+    </div>
+  </section>
+  <section class="c-green" aria-labelledby="table-title">
+    <div class="wrap">
+      <h2 id="table-title">Every result</h2>
+      <div class="table-scroll"><!--@bench-table--></div>
+      <p class="note">Every time measured, run by run: <a href="results.json">results.json</a>.</p>
+    </div>
+  </section>
+  <section class="c-teal" aria-labelledby="method-title">
+    <div class="wrap">
+      <h2 id="method-title">How it was measured</h2>
+      <p class="intro"><!--@bench-method--></p>
+      <ul class="plain-list">
+        <li><b>Machine</b>: <!--@bench-machine-->.</li>
+        <li><b>Tools</b>: <!--@bench-tools-->.</li>
+      </ul>
+      <h3>Builds</h3>
+      <ul class="plain-list"><!--@bench-builds--></ul>
+      <h3>Answers every version printed</h3>
+      <ul class="plain-list"><!--@bench-answers--></ul>
+    </div>
+  </section>
+  <section class="c-amber" aria-labelledby="notes-title">
+    <div class="wrap">
+      <h2 id="notes-title">Notes</h2>
+      <ul class="limits">
+        <li><b>Times include starting the program.</b> For Python that adds about 15 ms to each run; for the compiled programs about 2 ms.</li>
+        <li><b>Unchecked Anvil is compared with C and C++.</b> Like them, it has no bounds, overflow, division or <code>none</code> checks. The checked build is what <code>anvil run</code> and <code>anvil build</code> make by default.</li>
+        <li><b>Rust keeps its bounds checks.</b> It checks integer overflow only in debug builds, so its row is not the same trade-off as either Anvil build.</li>
+        <li><b>fib counts its calls.</b> Without the counter, GCC merged repeated calls in one Anvil build and not the others, which measured the optimizer rather than the calls. The counter keeps every build making all 78 million calls.</li>
+        <li><b>Python is not on the chart's scale.</b> It took <!--@bench-py-range--> the time of C or C++ here, so its factor is written at the end of each row; its times are in the table.</li>
+        <li><b>One laptop, one run of the suite.</b> The range under each median shows how much runs varied. Other machines will give other times; the method stays the same.</li>
+      </ul>
+    </div>
+  </section>
+  <section class="c-blue" aria-labelledby="again-title">
+    <div class="wrap">
+      <h2 id="again-title">Measure again</h2>
+      <p class="intro">You need Node.js, gcc and g++, rustc and Python 3. The run takes about six minutes and writes <code>bench/results.json</code> and <code>bench/results.md</code>.</p>
+      <pre class="cmd"><code>git clone https://github.com/Anvil-Script/anvil.git
+cd anvil
+node bench/run.js</code></pre>
+      <p class="note">The programs are in <a href="https://github.com/Anvil-Script/anvil/tree/main/bench">bench/</a>: <code>anvil/</code>, <code>c/</code>, <code>rust/</code> and <code>python/</code>, one file per program in each.</p>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap footer-row">
+    <span>Anvil is open source under the Apache License 2.0. Created by Ionescu Teofil-Mihai.</span>
+    <nav aria-label="Footer">
+      <a href="https://github.com/Anvil-Script/anvil">GitHub</a>
+      <a href="https://github.com/Anvil-Script/anvil/blob/main/docs/guide.md">Guide</a>
+      <a href="../benchmarks/">Benchmarks</a>
+      <a href="../changelog/">Changelog</a>
+      <a href="../play/">Playground</a>
+    </nav>
+  </div>
+</footer>
+<script src="../assets/site.js" defer></script>
+</body>
+</html>
