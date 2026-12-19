@@ -1,0 +1,13 @@
+-- shapes.anvil: a type used by main.anvil
+use "lib/text.anvil"
+
+enum Shape
+    Square(side: float)
+    Circle(r: float)
+
+fn area(s: Shape) -> float
+    match s
+        Square(side) => side * side
+        Circle(r) => PI * r * r
+
+fn label(s: Shape) -> str = pad("{area(s):.2}")

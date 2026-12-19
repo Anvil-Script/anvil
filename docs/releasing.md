@@ -7,8 +7,8 @@
 3. Commit, then push a tag:
 
    ```sh
-   git tag -a v0.4.0 -m "Anvil 0.4.0"
-   git push origin v0.4.0
+   git tag -a v0.1.0010 -m "Anvil 0.1.0010"
+   git push origin v0.1.0010
    ```
 
 `.github/workflows/release.yml` then runs:

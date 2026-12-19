@@ -3,9 +3,10 @@
 // are redrawn from it after every change.
 
 import { compile } from '/src/compiler.js';
+import { composeProgram } from '/src/compose.js';
 import { parseExpression } from '/src/parser.js';
 import { printType, printExpr } from '/src/printer.js';
-import { h, richText, clamp } from './dom.js';
+import { h, richText, clamp, keyLabel } from './dom.js';
 import { icon } from './icons.js';
 import { CodeEditor } from './code-editor.js';
 import { OutputConsole } from './console.js';
@@ -16,6 +17,8 @@ import { openPalette, openMenu, openDialog, ask, toast, installTooltips, closeOv
 import { suggestions, identifiers, MEMBERS, PROPERTIES } from './suggest.js';
 import { AgentsPanel } from './agents.js';
 import { Updates } from './updates.js';
+import { TabBar } from './tabs.js';
+import { FilesView } from './files.js';
 import { prune, show } from '/src/types.js';
 
 const config = window.ANVIL_CONFIG || { token: '', version: '?' };
@@ -26,30 +29,46 @@ const prefs = JSON.parse(localStorage.getItem('anvil.prefs') || '{}');
 const savePrefs = () => localStorage.setItem('anvil.prefs', JSON.stringify(prefs));
 
 // what is on screen; every part can be hidden, and the choice is remembered
-const layout = { graph: true, code: true, outline: true, problems: true, runInfo: true, suggest: true, agents: false, ...(prefs.layout || {}) };
+const layout = { graph: true, code: true, sidebar: true, activity: true, side: 'files', problems: true, runInfo: true, suggest: true, agents: false, ...(prefs.layout || {}) };
 if (prefs.view && !prefs.layout) {
   layout.graph = prefs.view !== 'code';
   layout.code = prefs.view !== 'graph';
 }
+// older versions: the sidebar held only the outline
+if (prefs.layout && 'outline' in prefs.layout && !('sidebar' in prefs.layout)) layout.sidebar = prefs.layout.outline;
+delete layout.outline;
+
+// The open documents, one per tab. `state` shows the active one: state.source,
+// state.path and the other document fields read and write that document.
+const DOC_FIELDS = ['path', 'name', 'source', 'saved', 'undo', 'redo', 'display', 'scopeId', 'typingSince'];
+const docs = [];
+let docSeq = 0;
+function makeDoc({ path = null, name = null, source = '', saved = source, kind = null }) {
+  name = name || (path ? baseName(path) : 'untitled.anvil');
+  return {
+    id: ++docSeq, path, name, source, saved, kind: kind || (name.endsWith('.anvil') ? 'anvil' : 'text'),
+    undo: [], redo: [], display: new Map(), scopeId: 'main', typingSince: 0,
+    offsets: new Map(), view: null, sel: [0, 0], scroll: [0, 0], missing: false, mtime: 0,
+  };
+}
+// shown when no file is open
+const EMPTY = makeDoc({ name: '', kind: 'none' });
 
 const state = {
-  path: null, // absolute path of the open file, or null for an unsaved one
-  name: 'untitled.anvil',
-  source: '',
-  saved: '',
+  doc: EMPTY,
   program: null, // the last AST that parsed
   types: new WeakMap(),
   diagnostics: [],
   syntaxError: null,
-  scopeId: 'main',
-  display: new Map(),
-  undo: [],
-  redo: [],
-  typingSince: 0,
   run: null,
   examples: [],
   recent: [],
+  workspace: null, // {root, name, sep, trash, git}
 };
+for (const key of DOC_FIELDS) {
+  Object.defineProperty(state, key, { get: () => state.doc[key], set: (v) => (state.doc[key] = v), enumerable: true });
+}
+const isDirty = (d) => d.kind !== 'none' && d.source !== d.saved;
 
 // ---- server ----
 
@@ -170,6 +189,83 @@ const agents = new AgentsPanel($('agents'), {
   },
 });
 
+// ---- files a program uses ----
+
+// the text of files that open programs `use`, by absolute path; null when there is no such file
+const moduleTexts = new Map();
+const fetching = new Set();
+let packages = new Map(); // `use "name"` -> library file, for the project folder
+
+const splitPath = (p) => p.split(/[\\/]/);
+/** joins and tidies a path: `a/b/../c` is `a/c` */
+function joinPath(dir, rel) {
+  if (isAbs(rel)) return rel;
+  const sep = SEP();
+  const parts = splitPath(dir);
+  for (const part of splitPath(rel)) {
+    if (part === '..') parts.length > 1 && parts.pop();
+    else if (part && part !== '.') parts.push(part);
+  }
+  return parts.join(sep);
+}
+const dirOf = (p) => p.slice(0, Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\')));
+
+/** where a document is, for resolving its `use` lines; unsaved files count as being in the project folder */
+function mainPath(doc) {
+  return doc.path || joinPath(state.workspace ? state.workspace.root : config.cwd || '/', doc.name);
+}
+
+function moduleHost(missing) {
+  const main = mainPath(state.doc);
+  return {
+    find(from, spec) {
+      if (packages.has(spec)) return packages.get(spec);
+      const base = joinPath(dirOf(from), spec);
+      for (const p of base.endsWith('.anvil') ? [base] : [base, base + '.anvil']) {
+        if (findDoc(p)) return findDoc(p).path;
+        if (moduleTexts.has(p)) {
+          if (moduleTexts.get(p) !== null) return p;
+          continue;
+        }
+        missing.add(p);
+      }
+      return null;
+    },
+    // an open file is used as it is on screen, unsaved changes included
+    read: (p) => (findDoc(p) ? findDoc(p).source : moduleTexts.get(p) || ''),
+    name(p, isMain) {
+      if (isMain) return state.name;
+      const dir = dirOf(main) + SEP();
+      return p.startsWith(dir) ? p.slice(dir.length).split(SEP()).join('/') : p;
+    },
+  };
+}
+
+async function fetchModules(paths) {
+  const todo = [...paths].filter((p) => !fetching.has(p));
+  if (!todo.length) return;
+  for (const p of todo) fetching.add(p);
+  await Promise.all(todo.map(async (p) => {
+    try {
+      moduleTexts.set(p, (await api('/api/file/read', { path: p })).text);
+    } catch {
+      moduleTexts.set(p, null);
+    }
+    fetching.delete(p);
+  }));
+  scheduleAnalysis();
+}
+
+async function loadPackages() {
+  try {
+    const r = await api('/api/packages');
+    packages = new Map(Object.entries(r.packages || {}));
+    state.project = r.project;
+  } catch {
+    packages = new Map();
+  }
+}
+
 // ---- analysis ----
 
 let analysisTimer = null;
@@ -180,14 +276,50 @@ function scheduleAnalysis() {
 
 function analyze({ refit = false } = {}) {
   clearTimeout(analysisTimer);
-  const result = compile(state.source, { file: state.name, emitC: false });
-  state.diagnostics = result.diagnostics;
+  if (state.doc.kind !== 'anvil') {
+    // text files and the empty editor have nothing to check
+    state.diagnostics = [];
+    state.otherDiagnostics = [];
+    state.loaded = null;
+    state.program = null;
+    state.types = new WeakMap();
+    state.syntaxError = null;
+    code.setDiagnostics([]);
+    renderOutline();
+    renderProblems();
+    renderStatus();
+    renderCrumbs(null);
+    return;
+  }
+  // the files this one uses come in too, so their declarations are known
+  const missing = new Set();
+  const loaded = composeProgram(mainPath(state.doc), state.source, moduleHost(missing));
+  if (missing.size) {
+    // check again once the used files are here, rather than show them as not found
+    fetchModules(missing);
+    return;
+  }
+  let result;
+  let all;
+  if (loaded.error) {
+    const own = !loaded.error.file || loaded.error.file === state.name;
+    all = [{ ...loaded.error, syntax: own }];
+    result = { ast: null, diagnostics: all };
+  } else {
+    result = compile(loaded.src, { file: state.name, files: loaded.files, program: loaded.program, emitC: false });
+    all = loaded.mapDiagnostics ? loaded.mapDiagnostics(result.diagnostics) : result.diagnostics;
+  }
+  state.loaded = loaded.error ? null : loaded;
+  state.diagnostics = all.filter((d) => !d.file || d.file === state.name);
+  state.otherDiagnostics = all.filter((d) => d.file && d.file !== state.name);
   if (result.ast) {
-    state.program = result.ast;
+    // the views show this file's own statements; checking used the whole program
+    state.program = { ...result.ast, body: loaded.own };
     state.types = result.types || new WeakMap();
     state.syntaxError = null;
   } else {
-    state.syntaxError = result.diagnostics.find((d) => d.syntax) || result.diagnostics[0] || null;
+    state.syntaxError = state.diagnostics.find((d) => d.syntax) || null;
+    if (!state.syntaxError && loaded.error) state.syntaxError = { ...loaded.error, start: 0, end: 0, message: `${loaded.error.file}: ${loaded.error.message}` };
   }
   code.setDiagnostics(state.diagnostics);
   renderOutline();
@@ -247,6 +379,10 @@ const KIND_LETTER = { main: 'P', fn: 'ƒ', method: 'm', type: 'T', enum: 'E', te
 
 function renderOutline() {
   const host = $('outline');
+  if (state.doc.kind !== 'anvil') {
+    host.replaceChildren(h('div.outline-empty', state.doc.kind === 'none' ? 'No file is open.' : 'The outline shows the functions, types and tests of .anvil files.'));
+    return;
+  }
   if (!state.program) {
     if (!host.children.length) host.append(h('div.outline-empty', 'Fix the syntax error to see the outline.'));
     return;
@@ -290,13 +426,13 @@ function renderCrumbs(scope) {
     if (scope.kind === 'test') label = `test "${scope.name}"`;
     parts.push(h('span.crumb-current', label));
     $('status-scope').textContent = scope.kind === 'main' ? 'Program' : label;
-  }
+  } else $('status-scope').textContent = '';
   crumbs.replaceChildren(...parts);
 }
 
 function renderProblems() {
   const host = $('panel-problems');
-  const list = state.diagnostics;
+  const list = [...state.diagnostics, ...(state.otherDiagnostics || [])];
   const errors = list.filter((d) => d.severity === 'error').length;
   const count = $('problem-count');
   count.textContent = String(list.length);
@@ -306,28 +442,35 @@ function renderProblems() {
     return;
   }
   host.replaceChildren(...list.map((d) => {
-    const line = lineOf(d.start);
-    const col = d.start - state.source.lastIndexOf('\n', d.start - 1);
-    return h('button.problem.' + d.severity, { onclick: () => goToDiagnostic(d) },
+    // a problem in a used file is counted in that file's text
+    const text = d.file && d.src ? d.src : state.source;
+    let line = 1;
+    for (let i = 0; i < d.start && i < text.length; i++) if (text.charCodeAt(i) === 10) line++;
+    const col = d.start - text.lastIndexOf('\n', d.start - 1);
+    return h('button.problem.' + d.severity, { onclick: () => (d.file && d.path ? openFile(d.path).then((doc) => doc && revealOffset(d.start, d.end)) : goToDiagnostic(d)) },
       icon(d.severity === 'warning' ? 'warning' : 'error'),
       h('div', h('div.p-msg', ...richText(d.message)), d.hint ? h('div.p-help', 'help: ', ...richText(d.hint)) : null),
-      h('span.p-loc', `${state.name}:${line}:${col}`));
+      h('span.p-loc', `${d.file || state.name}:${line}:${col}`));
   }));
 }
 
 function renderStatus() {
-  const errors = state.diagnostics.filter((d) => d.severity === 'error').length;
-  const warnings = state.diagnostics.length - errors;
+  const all = [...state.diagnostics, ...(state.otherDiagnostics || [])];
+  const errors = all.filter((d) => d.severity === 'error').length;
+  const warnings = all.length - errors;
   $('status-errors').replaceChildren(h('span.sev' + (errors ? '.has-err' : ''), icon('error'), String(errors)));
   $('status-warnings').replaceChildren(h('span.sev' + (warnings ? '.has-warn' : ''), icon('warning'), String(warnings)));
 }
 
 function updateTitle() {
-  const dirty = state.source !== state.saved;
-  $('doc-name').textContent = state.name;
+  const dirty = isDirty(state.doc);
+  const none = state.doc.kind === 'none';
+  const where = state.workspace ? state.workspace.name : '';
+  $('doc-name').textContent = none ? where || 'Anvil IDE' : state.name;
   $('doc-dirty').hidden = !dirty;
-  $('code-file').textContent = state.name;
-  document.title = `${dirty ? '● ' : ''}${state.name} — Anvil IDE`;
+  $('code-file').textContent = state.path ? relPath(state.path) || state.path : state.name;
+  document.title = none ? `${where ? where + ' — ' : ''}Anvil IDE` : `${dirty ? '● ' : ''}${state.name}${where ? ' — ' + where : ''} — Anvil IDE`;
+  renderTabs();
 }
 
 // ---- navigation between views ----
@@ -715,64 +858,474 @@ function renameDialog(n) {
   }, { width: '420px' });
 }
 
-// ---- files ----
+// ---- files and tabs ----
 
-async function confirmDiscard() {
-  if (state.source === state.saved) return true;
-  const choice = await ask('Unsaved changes', `${state.name} has changes that are not saved.`, [
-    { label: 'Cancel', value: 'cancel' },
-    { label: 'Discard', value: 'discard' },
-    { label: 'Save', value: 'save', primary: true },
-  ]);
-  if (choice === 'save') return save();
-  return choice === 'discard';
+const SEP = () => (state.workspace && state.workspace.sep) || '/';
+const isAbs = (p) => /^([\\/]|[A-Za-z]:[\\/])/.test(p);
+/** an absolute path for a path relative to the project folder */
+function absPath(p) {
+  if (!p || isAbs(p) || !state.workspace) return p;
+  return state.workspace.root + SEP() + p.split('/').join(SEP());
+}
+/** the path inside the project folder, with forward slashes; null when outside */
+function relPath(abs) {
+  if (!abs || !state.workspace) return null;
+  const root = state.workspace.root + SEP();
+  if (!abs.startsWith(root)) return null;
+  return abs.slice(root.length).split(SEP()).join('/');
+}
+const samePath = (a, b) => (SEP() === '\\' ? a.toLowerCase() === b.toLowerCase() : a === b);
+
+// the tab bar hands back the small objects it draws; these find the documents
+const docOf = (t) => docs.find((d) => d.id === t.id);
+const tabs = new TabBar($('tabs-host'), {
+  select: (t) => docOf(t) && activate(docOf(t)),
+  close: (t) => docOf(t) && closeDoc(docOf(t)),
+  move: (t, index) => {
+    const d = docOf(t);
+    if (!d) return;
+    const from = docs.indexOf(d);
+    docs.splice(from, 1);
+    docs.splice(index > from ? index - 1 : index, 0, d);
+    renderTabs();
+    saveSession();
+  },
+  menu: (t, x, y) => {
+    const d = docOf(t);
+    if (!d) return;
+    const i = docs.indexOf(d);
+    openMenu(x, y, [
+      { label: 'Close', icon: 'x', keys: 'Alt+W', run: () => closeDoc(d) },
+      { label: 'Close others', run: () => closeDocs(docs.filter((o) => o !== d)) },
+      { label: 'Close to the right', disabled: i === docs.length - 1, run: () => closeDocs(docs.slice(i + 1)) },
+      { label: 'Close saved', run: () => closeDocs(docs.filter((o) => !isDirty(o))) },
+      { label: 'Close all', run: () => closeDocs([...docs]) },
+      'sep',
+      { label: 'Copy path', icon: 'copy', disabled: !d.path, run: () => copyText(d.path) },
+      { label: 'Copy relative path', icon: 'copy', disabled: !relPath(d.path), run: () => copyText(relPath(d.path)) },
+      { label: 'Show in Files', icon: 'files', disabled: !relPath(d.path), run: () => revealInFiles(d) },
+    ]);
+  },
+});
+
+function renderTabs() {
+  tabs.render(docs.map((d) => ({ id: d.id, name: d.name, path: d.path, dirty: isDirty(d), kind: d.kind, missing: d.missing })), state.doc.id);
 }
 
-function load({ path, name, source }) {
-  state.path = path;
-  state.name = name || (path ? baseName(path) : 'untitled.anvil');
-  state.source = source;
-  state.saved = path ? source : '';
-  state.undo = [];
-  state.redo = [];
-  state.display = new Map();
-  state.scopeId = 'main';
-  graph.offsets.clear();
-  code.setValue(source);
-  updateTitle();
-  analyze({ refit: true });
+function copyText(text) {
+  navigator.clipboard.writeText(text).then(() => toast('Copied'), () => toast('The browser did not allow copying', 'error'));
 }
 
-async function newFile() {
-  if (!(await confirmDiscard())) return;
-  load({ path: null, name: 'untitled.anvil', source: '-- untitled.anvil\n\nprint("Hello from Anvil!")\n' });
-  state.saved = '';
+/** keeps where the cursor and the graph were, so switching back returns there */
+function stashView() {
+  const d = state.doc;
+  if (d === EMPTY) return;
+  d.sel = [code.input.selectionStart, code.input.selectionEnd];
+  d.scroll = [code.input.scrollTop, code.input.scrollLeft];
+  d.offsets = graph.offsets;
+  d.view = { ...graph.view };
+}
+
+function activate(doc, { focus = false } = {}) {
+  if (state.doc !== doc) {
+    stashView();
+    closeOverlays();
+    state.doc = doc;
+    graph.offsets = doc.offsets;
+    code.setLanguage(doc.kind === 'anvil' ? 'anvil' : 'text');
+    code.input.value = doc.source;
+    code.input.setSelectionRange(Math.min(doc.sel[0], doc.source.length), Math.min(doc.sel[1], doc.source.length));
+    code.input.scrollTop = doc.scroll[0];
+    code.input.scrollLeft = doc.scroll[1];
+    code.render();
+  }
+  applyLayout();
   updateTitle();
+  analyze({ refit: !doc.view });
+  if (doc.view) {
+    graph.view = { ...doc.view };
+    graph.applyView();
+  }
+  files.setActive(relPath(doc.path));
+  saveSession();
+  onDocShown(doc);
+  if (focus) focusEditor();
+}
+
+function focusEditor() {
+  if (state.doc.kind === 'none') return;
+  if (viewMode() === 'graph') graph.host.focus({ preventScroll: true });
+  else code.focus();
+}
+
+/** adds a document after the active one */
+function addDoc(doc) {
+  const at = docs.indexOf(state.doc);
+  docs.splice(at < 0 ? docs.length : at + 1, 0, doc);
+  return doc;
+}
+
+function findDoc(path) {
+  const abs = absPath(path);
+  return docs.find((d) => d.path && samePath(d.path, abs)) || null;
+}
+
+/** opens a file in a tab, or shows its tab; `line` puts the cursor there */
+async function openFile(path, { focus = true, line = null, quiet = false } = {}) {
+  let doc = findDoc(path);
+  if (!doc) {
+    let r;
+    try {
+      r = await api('/api/file/read', { path: absPath(path) });
+    } catch (error) {
+      if (!quiet) toast(error.message, 'error');
+      return null;
+    }
+    doc = findDoc(r.path) || addDoc(makeDoc({ path: r.path, source: r.text }));
+    doc.mtime = r.mtime;
+  }
+  activate(doc, { focus });
+  if (line) revealLine(line);
+  return doc;
 }
 
 async function openPath(path) {
-  try {
-    const r = await api('/api/open', { path });
-    load({ path: r.path, source: r.source });
-    toast(`Opened ${r.baseName(path)}`);
-  } catch (error) {
-    toast(error.message, 'error');
-  }
+  return openFile(path);
+}
+
+let untitledCount = 0;
+function newFile() {
+  untitledCount++;
+  const name = untitledCount === 1 && !docs.some((d) => d.name === 'untitled.anvil') ? 'untitled.anvil' : `untitled-${untitledCount}.anvil`;
+  const doc = addDoc(makeDoc({ name, source: '', saved: '' }));
+  activate(doc, { focus: true });
 }
 
 async function openExample(name) {
   try {
     const r = await api(`/api/example?name=${encodeURIComponent(name)}`);
-    load({ path: null, name: `${name}.anvil`, source: r.source });
-    state.saved = r.source;
-    updateTitle();
+    const doc = docs.find((d) => !d.path && d.name === `${name}.anvil` && d.source === r.source) || addDoc(makeDoc({ name: `${name}.anvil`, source: r.source }));
+    activate(doc, { focus: true });
   } catch (error) {
     toast(error.message, 'error');
   }
 }
 
+/** asks about unsaved changes; resolves to false when the user cancels */
+async function confirmClose(doc) {
+  if (!isDirty(doc)) return true;
+  if (state.doc !== doc) activate(doc);
+  const choice = await ask('Unsaved changes', `${doc.name} has changes that are not saved.`, [
+    { label: 'Cancel', value: 'cancel' },
+    { label: 'Don’t save', value: 'discard' },
+    { label: 'Save', value: 'save', primary: true },
+  ]);
+  if (choice === 'save') return save({ doc });
+  return choice === 'discard';
+}
+
+async function closeDoc(doc) {
+  if (!(await confirmClose(doc))) return false;
+  const i = docs.indexOf(doc);
+  if (i < 0) return true;
+  docs.splice(i, 1);
+  if (state.doc === doc) {
+    const next = docs[i] || docs[i - 1];
+    if (next) activate(next);
+    else {
+      state.doc = EMPTY;
+      code.input.value = '';
+      activate(EMPTY);
+    }
+  } else renderTabs();
+  saveSession();
+  return true;
+}
+
+async function closeDocs(list) {
+  for (const d of list) if (!(await closeDoc(d))) return false;
+  return true;
+}
+
+function cycleTab(step) {
+  if (docs.length < 2) return;
+  const i = docs.indexOf(state.doc);
+  activate(docs[(i + step + docs.length) % docs.length], { focus: true });
+}
+
+function revealInFiles(doc = state.doc) {
+  const rel = relPath(doc.path);
+  if (!rel) return;
+  showSide('files');
+  files.reveal(rel);
+}
+
+// ---- the session: open tabs per project folder ----
+
+function saveSession() {
+  if (!state.workspace || restoring) return;
+  const open = docs.filter((d) => d.path).map((d) => d.path);
+  prefs.sessions = { ...(prefs.sessions || {}), [state.workspace.root]: { open, active: state.doc.path } };
+  // keep the ten most recent folders
+  const keys = Object.keys(prefs.sessions);
+  if (keys.length > 10) delete prefs.sessions[keys[0]];
+  savePrefs();
+}
+
+let restoring = false;
+async function restoreSession() {
+  const session = (prefs.sessions || {})[state.workspace.root];
+  if (!session) return false;
+  restoring = true;
+  let any = false;
+  try {
+    for (const p of session.open || []) {
+      let r;
+      try {
+        r = await api('/api/file/read', { path: p });
+      } catch {
+        continue;
+      }
+      if (findDoc(r.path)) continue;
+      const doc = makeDoc({ path: r.path, source: r.text });
+      doc.mtime = r.mtime;
+      docs.push(doc);
+      any = true;
+    }
+  } finally {
+    restoring = false;
+  }
+  if (!any) return false;
+  activate(docs.find((d) => d.path === session.active) || docs[0]);
+  return true;
+}
+
+// ---- files changed on disk ----
+
+async function onDiskChange(paths) {
+  files.refresh(paths);
+  const changed = new Set(paths);
+  // forget used files that changed; the program using them is checked again
+  let used = false;
+  for (const rel of paths) {
+    const abs = absPath(rel);
+    if (moduleTexts.has(abs)) {
+      moduleTexts.delete(abs);
+      used = true;
+    }
+    if (rel === 'anvil.toml' || rel.startsWith('.anvil/')) loadPackages().then(scheduleAnalysis);
+  }
+  if (used) scheduleAnalysis();
+  for (const doc of docs) {
+    const rel = relPath(doc.path);
+    if (rel && changed.has(rel)) await reloadFromDisk(doc);
+  }
+  onFilesChanged(paths);
+}
+
+async function reloadFromDisk(doc) {
+  let r;
+  try {
+    r = await api('/api/file/read', { path: doc.path });
+  } catch {
+    if (!doc.missing) {
+      doc.missing = true;
+      renderTabs();
+    }
+    return;
+  }
+  const wasMissing = doc.missing;
+  doc.missing = false;
+  doc.mtime = r.mtime;
+  if (r.text === doc.saved) {
+    if (wasMissing) renderTabs();
+    return;
+  }
+  if (isDirty(doc)) {
+    // the unsaved version wins; saving writes it over the new file
+    doc.saved = r.text;
+    toast(`${doc.name} changed on disk. Your unsaved changes are kept; saving replaces the file.`);
+    renderTabs();
+    return;
+  }
+  doc.saved = r.text;
+  if (doc === state.doc) commit(r.text);
+  else {
+    doc.undo.push(doc.source);
+    doc.source = r.text;
+  }
+  renderTabs();
+}
+
+function watchDisk() {
+  const events = new EventSource(`/api/watch?token=${encodeURIComponent(config.token)}`);
+  events.onmessage = (e) => {
+    try {
+      onDiskChange(JSON.parse(e.data).paths);
+    } catch {}
+  };
+  // a system without file watching still sees changes when the window gets focus
+  window.addEventListener('focus', () => {
+    for (const doc of docs) if (doc.path) reloadFromDisk(doc);
+    files.refresh();
+    onFilesChanged(null);
+  });
+}
+
+// ---- the project folder ----
+
+async function setWorkspace(info) {
+  state.workspace = info;
+  moduleTexts.clear();
+  await loadPackages();
+  $('files-title').textContent = info.name;
+  $('files-title').title = info.root;
+  await files.setRoot(info).catch((error) => toast(error.message, 'error'));
+  updateTitle();
+  onWorkspace(info);
+}
+
+async function openFolderDialog() {
+  openDialog('Open folder', (body, foot, close) => {
+    const listing = h('div');
+    const pathRow = h('div.dialog-path');
+    let dir = state.workspace ? state.workspace.root : null;
+    const browse = async (d) => {
+      try {
+        const r = await api(`/api/browse?folders=1${d ? `&dir=${encodeURIComponent(d)}` : ''}`);
+        dir = r.dir;
+        pathRow.replaceChildren(r.parent ? h('button.icon-btn.small', { 'aria-label': 'Parent folder', onclick: () => browse(r.parent) }, icon('arrow-left')) : '', h('span', r.dir));
+        const folders = r.entries.filter((e) => e.dir);
+        listing.replaceChildren(...(folders.length ? folders.map((e) => h('button.file-row', { onclick: () => browse(r.dir + SEP() + e.name) }, icon('folder'), h('span', e.name))) : [h('div.out-empty', 'No folders here.')]));
+      } catch (error) {
+        listing.replaceChildren(h('div.out-empty', error.message));
+      }
+    };
+    body.append(h('div.dialog-section', 'Folder'), pathRow, listing);
+    const go = async () => {
+      if (!dir) return;
+      if (!(await closeDocs([...docs]))) return;
+      try {
+        const info = await api('/api/workspace', { dir });
+        close();
+        await setWorkspace(info);
+        if (!(await restoreSession())) activate(EMPTY);
+      } catch (error) {
+        toast(error.message, 'error');
+      }
+    };
+    foot.append(h('div.grow'), h('button.btn', { onclick: close }, 'Cancel'), h('button.btn.btn-primary', { onclick: go }, 'Open this folder'));
+    browse(dir);
+  }, { width: '560px' });
+}
+
+async function quickOpen() {
+  let list = [];
+  let truncated = false;
+  try {
+    const r = await api('/api/files');
+    list = r.files;
+    truncated = r.truncated;
+  } catch (error) {
+    toast(error.message, 'error');
+  }
+  const items = [];
+  const shown = new Set();
+  for (const d of docs) {
+    const rel = relPath(d.path);
+    if (rel) shown.add(rel);
+    items.push({ group: 'Open', label: d.name, detail: rel ? rel : d.path || 'not saved', keywords: rel || d.name, icon: d.kind === 'anvil' ? 'code' : 'file', run: () => activate(d, { focus: true }) });
+  }
+  for (const rel of list) {
+    if (shown.has(rel)) continue;
+    const name = rel.slice(rel.lastIndexOf('/') + 1);
+    items.push({ group: 'Files', label: name, detail: rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '', keywords: rel, icon: name.endsWith('.anvil') ? 'code' : 'file', run: () => openFile(rel) });
+  }
+  openPalette({ placeholder: 'Open a file by name…', context: truncated ? ['The folder is large; only the first files are listed.'] : null, items, emptyText: 'No file matches' });
+}
+
+async function save({ as = false, doc = state.doc } = {}) {
+  if (doc.kind === 'none') return false;
+  if (!doc.path || as) return saveAs(doc);
+  try {
+    const r = await api('/api/file/write', { path: doc.path, text: doc.source });
+    doc.saved = doc.source;
+    doc.mtime = r.mtime;
+    doc.missing = false;
+    updateTitle();
+    toast(`Saved ${doc.name}`);
+    onSaved(doc);
+    return true;
+  } catch (error) {
+    toast(error.message, 'error');
+    return false;
+  }
+}
+
+async function saveAll() {
+  for (const d of docs) if (isDirty(d) && !(await save({ doc: d }))) return false;
+  return true;
+}
+
+function saveAs(doc = state.doc) {
+  return new Promise((resolve) => {
+    openDialog('Save as', (body, foot, close) => {
+      const initial = doc.path ? relPath(doc.path) || doc.path : doc.name;
+      const input = h('input.text-input', { value: initial, spellcheck: false, style: { width: '100%' } });
+      const err = h('div.dialog-error');
+      const where = state.workspace ? state.workspace.root : config.cwd || 'the current folder';
+      body.append(h('div', { style: { padding: '12px 16px', display: 'grid', gap: '8px' } }, h('label', { style: { color: 'var(--fg-2)', fontSize: '12px' } }, `File path (relative paths start in ${where})`), input, err));
+      const go = async (replace = false) => {
+        const target = input.value.trim();
+        if (!target) return;
+        const full = absPath(target);
+        const own = doc.path && samePath(full, doc.path);
+        try {
+          let r;
+          try {
+            r = await api('/api/file/write', { path: full, text: doc.source, mustBeNew: !own && !replace });
+          } catch (error) {
+            if (!/already exists/.test(error.message)) throw error;
+            const yes = await ask('Replace the file?', `${baseName(full)} already exists. Replace it with this document?`, [{ label: 'Cancel', value: false }, { label: 'Replace', value: true, primary: true }]);
+            if (!yes) return;
+            r = await api('/api/file/write', { path: full, text: doc.source });
+          }
+          const other = findDoc(r.path);
+          if (other && other !== doc) docs.splice(docs.indexOf(other), 1);
+          doc.path = r.path;
+          doc.name = baseName(r.path);
+          doc.kind = doc.name.endsWith('.anvil') ? 'anvil' : 'text';
+          doc.saved = doc.source;
+          doc.mtime = r.mtime;
+          doc.missing = false;
+          close();
+          if (doc === state.doc) {
+            code.setLanguage(doc.kind === 'anvil' ? 'anvil' : 'text');
+            activate(doc);
+          }
+          updateTitle();
+          files.refresh();
+          saveSession();
+          toast(`Saved ${doc.name}`);
+          onSaved(doc);
+          resolve(true);
+        } catch (error) {
+          err.textContent = error.message;
+        }
+      };
+      input.addEventListener('keydown', (e) => e.key === 'Enter' && go());
+      foot.append(h('div.grow'), h('button.btn', { onclick: () => { close(); resolve(false); } }, 'Cancel'), h('button.btn.btn-primary', { onclick: () => go() }, 'Save'));
+      setTimeout(() => {
+        input.focus();
+        const slash = Math.max(input.value.lastIndexOf('/'), input.value.lastIndexOf('\\'));
+        const dot = input.value.lastIndexOf('.');
+        input.setSelectionRange(slash + 1, dot > slash ? dot : input.value.length);
+      }, 0);
+    }, { width: '520px' });
+  });
+}
+
 async function openDialogFiles() {
-  if (!(await confirmDiscard())) return;
   let state0 = {};
   try {
     state0 = await api('/api/state');
@@ -789,10 +1342,10 @@ async function openDialogFiles() {
         listing.replaceChildren(...(r.entries.length ? r.entries : [{ none: true }]).map((e) =>
           e.none ? h('div.out-empty', 'No .anvil files here.') : h('button.file-row', {
             onclick: () => {
-              if (e.dir) browse(r.dir + '/' + e.name);
+              if (e.dir) browse(r.dir + SEP() + e.name);
               else {
                 close();
-                openPath(r.dir + '/' + e.name);
+                openFile(r.dir + SEP() + e.name);
               }
             },
           }, icon(e.dir ? 'folder' : 'file'), h('span', e.name))));
@@ -802,7 +1355,7 @@ async function openDialogFiles() {
     };
     if ((state0.recent || []).length) {
       body.append(h('div.dialog-section', 'Recent'));
-      for (const p of state0.recent.slice(0, 5)) body.append(h('button.file-row', { onclick: () => { close(); openPath(p); } }, icon('file'), h('span', baseName(p)), h('span.f-detail', p)));
+      for (const p of state0.recent.slice(0, 5)) body.append(h('button.file-row', { onclick: () => { close(); openFile(p); } }, icon('file'), h('span', baseName(p)), h('span.f-detail', p)));
     }
     body.append(h('div.dialog-section', 'Folder'), pathRow, listing);
     if ((state0.examples || []).length) {
@@ -813,60 +1366,16 @@ async function openDialogFiles() {
     const go = () => {
       if (!pathInput.value.trim()) return;
       close();
-      openPath(pathInput.value.trim());
+      openFile(pathInput.value.trim());
     };
     pathInput.addEventListener('keydown', (e) => e.key === 'Enter' && go());
     foot.append(pathInput, h('button.btn.btn-primary', { onclick: go }, 'Open'));
-    browse(null);
-  });
-}
-
-async function save({ as = false } = {}) {
-  if (!state.path || as) return saveAs();
-  try {
-    await api('/api/save', { path: state.path, source: state.source });
-    state.saved = state.source;
-    updateTitle();
-    toast(`Saved ${state.name}`);
-    return true;
-  } catch (error) {
-    toast(error.message, 'error');
-    return false;
-  }
-}
-
-function saveAs() {
-  return new Promise((resolve) => {
-    openDialog('Save as', (body, foot, close) => {
-      const input = h('input.text-input', { value: state.path || state.name, spellcheck: false, style: { width: '100%' } });
-      const err = h('div.dialog-error');
-      body.append(h('div', { style: { padding: '12px 16px', display: 'grid', gap: '8px' } }, h('label', { style: { color: 'var(--fg-2)', fontSize: '12px' } }, `File path (relative paths start in ${config.cwd || 'the current folder'})`), input, err));
-      const go = async () => {
-        try {
-          const r = await api('/api/save', { path: input.value.trim(), source: state.source });
-          state.path = r.path;
-          state.name = r.baseName(path);
-          state.saved = state.source;
-          updateTitle();
-          renderCrumbs(currentScope());
-          close();
-          toast(`Saved ${state.name}`);
-          resolve(true);
-        } catch (error) {
-          err.textContent = error.message;
-        }
-      };
-      input.addEventListener('keydown', (e) => e.key === 'Enter' && go());
-      foot.append(h('div.grow'), h('button.btn', { onclick: () => { close(); resolve(false); } }, 'Cancel'), h('button.btn.btn-primary', { onclick: go }, 'Save'));
-      setTimeout(() => {
-        input.focus();
-        input.setSelectionRange(input.value.lastIndexOf('/') + 1, input.value.length - (input.value.endsWith('.anvil') ? 6 : 0));
-      }, 0);
-    }, { width: '520px' });
+    browse(state.workspace ? state.workspace.root : null);
   });
 }
 
 function formatDocument() {
+  if (state.doc.kind !== 'anvil') return;
   if (!needProgram()) return;
   try {
     const tidy = edits.format(state.source);
@@ -891,6 +1400,7 @@ function setRunning(on) {
 }
 
 async function run() {
+  if (state.doc.kind !== 'anvil') return toast(state.doc.kind === 'none' ? 'Open an .anvil file to run it' : `${state.name} is not an Anvil program`, 'error');
   if (state.run) await stop();
   showPanel('output');
   consoleView.begin(state.name);
@@ -1009,12 +1519,26 @@ function viewMode() {
 
 function applyLayout() {
   if (!layout.graph && !layout.code) layout.graph = true;
-  const mode = layout.graph && layout.code ? 'split' : layout.graph ? 'graph' : 'code';
+  // the graph is for Anvil programs; other files open in the code view
+  const anvil = state.doc.kind === 'anvil';
+  const mode = !anvil ? 'code' : layout.graph && layout.code ? 'split' : layout.graph ? 'graph' : 'code';
   $('editors').dataset.view = mode;
-  $('tog-graph').setAttribute('aria-pressed', String(layout.graph));
-  $('tog-code').setAttribute('aria-pressed', String(layout.code));
-  document.querySelector('.main').classList.toggle('no-outline', !layout.outline);
-  document.querySelector('.main').classList.toggle('with-agents', layout.agents);
+  $('tog-graph').setAttribute('aria-pressed', String(layout.graph && anvil));
+  $('tog-code').setAttribute('aria-pressed', String(layout.code || !anvil));
+  $('tog-graph').disabled = !anvil;
+  $('tog-code').disabled = !anvil;
+  const none = state.doc.kind === 'none';
+  $('no-editor').hidden = !none;
+  if (none) $('status-cursor').textContent = '';
+  $('btn-run').disabled = !anvil;
+  $('btn-save').disabled = none;
+  $('btn-format').disabled = !anvil;
+  const main = document.querySelector('.main');
+  main.classList.toggle('no-sidebar', !layout.sidebar);
+  main.classList.toggle('no-activity', !layout.activity);
+  for (const el of document.querySelectorAll('.side-view')) el.hidden = el.dataset.side !== layout.side;
+  for (const b of document.querySelectorAll('.act-btn[data-side]')) b.setAttribute('aria-selected', String(layout.sidebar && b.dataset.side === layout.side));
+  main.classList.toggle('with-agents', layout.agents);
   $('btn-agents').setAttribute('aria-pressed', String(layout.agents));
   $('tab-problems').hidden = !layout.problems;
   if (!layout.problems && prefs.panelTab === 'problems') showPanel('output');
@@ -1046,13 +1570,29 @@ function setView(mode) {
   applyLayout();
 }
 
+/** shows a sidebar view; `toggle` hides the sidebar when that view is already showing */
+function showSide(view, { toggle = false, focus = true } = {}) {
+  if (toggle && layout.sidebar && layout.side === view) {
+    layout.sidebar = false;
+    applyLayout();
+    focusEditor();
+    return;
+  }
+  layout.side = view;
+  layout.sidebar = true;
+  applyLayout();
+  const hook = sideViews[view];
+  if (hook && hook.shown) hook.shown(focus);
+}
+
 function layoutMenu() {
   const r = $('btn-layout').getBoundingClientRect();
   const on = (v) => (v ? 'check' : null);
   openMenu(r.left, r.bottom + 4, [
     { label: 'Graph', icon: on(layout.graph), keys: 'Ctrl+1', run: () => toggleLayout('graph') },
     { label: 'Code', icon: on(layout.code), keys: 'Ctrl+2', run: () => toggleLayout('code') },
-    { label: 'Outline', icon: on(layout.outline), keys: 'Ctrl+B', run: () => toggleLayout('outline') },
+    { label: 'Sidebar', icon: on(layout.sidebar), keys: 'Ctrl+B', run: () => toggleLayout('sidebar') },
+    { label: 'Activity bar', icon: on(layout.activity), run: () => toggleLayout('activity') },
     { label: 'Agents', icon: on(layout.agents), keys: 'Ctrl+I', run: () => toggleLayout('agents') },
     { label: 'Output panel', icon: on(!$('panel').classList.contains('collapsed')), keys: 'Ctrl+J', run: () => togglePanel() },
     { label: 'Full screen', icon: on(fullScreen()), keys: 'F11', run: toggleFullScreen },
@@ -1208,37 +1748,78 @@ function setupChrome() {
 
 function setupKeys() {
   document.addEventListener('keydown', (e) => {
-    if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'n') {
+    const k = e.key.toLowerCase();
+    const mod = e.ctrlKey || e.metaKey;
+    // Alt combinations: browsers keep Ctrl+N and Ctrl+W for themselves
+    if (e.altKey && !mod && !e.shiftKey) {
+      if (k === 'n') {
+        e.preventDefault();
+        newFile();
+        return;
+      }
+      if (k === 'w') {
+        e.preventDefault();
+        if (state.doc.kind !== 'none') closeDoc(state.doc);
+        return;
+      }
+      if (/^[1-9]$/.test(e.key)) {
+        e.preventDefault();
+        const d = e.key === '9' ? docs[docs.length - 1] : docs[Number(e.key) - 1];
+        if (d) activate(d, { focus: true });
+        return;
+      }
+    }
+    if (e.altKey && e.shiftKey && !mod && (k === 'f' || e.code === 'KeyF')) {
       e.preventDefault();
-      newFile();
+      formatDocument();
       return;
     }
-    const mod = e.ctrlKey || e.metaKey;
     if (!mod) return;
-    const k = e.key.toLowerCase();
     const inCode = document.activeElement === code.input;
     const inInput = !inCode && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName);
-    if (k === 's') {
+    if (k === 'tab') {
       e.preventDefault();
-      save({ as: e.shiftKey });
+      cycleTab(e.shiftKey ? -1 : 1);
+    } else if (k === 'pagedown' || k === 'pageup') {
+      e.preventDefault();
+      cycleTab(k === 'pagedown' ? 1 : -1);
+    } else if (k === 's') {
+      e.preventDefault();
+      if (e.altKey) saveAll();
+      else save({ as: e.shiftKey });
+    } else if (k === 'o' && e.shiftKey) {
+      e.preventDefault();
+      goToScope();
     } else if (k === 'o') {
       e.preventDefault();
       openDialogFiles();
+    } else if (k === 'w' && !e.shiftKey) {
+      e.preventDefault();
+      if (state.doc.kind !== 'none') closeDoc(state.doc);
     } else if (k === 'n' && !e.shiftKey) {
       e.preventDefault();
       newFile();
     } else if (k === 'b') {
       e.preventDefault();
-      toggleLayout('outline');
+      toggleLayout('sidebar');
+    } else if (k === 'e' && e.shiftKey) {
+      e.preventDefault();
+      showSide('files');
+    } else if (k === 'f' && e.shiftKey) {
+      e.preventDefault();
+      showSide('search');
+    } else if (k === 'g' && e.shiftKey) {
+      e.preventDefault();
+      showSide('git');
+    } else if (k === 'd' && e.shiftKey) {
+      e.preventDefault();
+      showSide('debug');
     } else if (k === 'i' && !e.shiftKey) {
       e.preventDefault();
       toggleLayout('agents');
     } else if (k === 'enter') {
       e.preventDefault();
       run();
-    } else if (k === 'f' && e.shiftKey) {
-      e.preventDefault();
-      formatDocument();
     } else if (k === '1' || k === '2') {
       e.preventDefault();
       toggleLayout(k === '1' ? 'graph' : 'code');
@@ -1251,11 +1832,11 @@ function setupKeys() {
       else undo();
     } else if (k === 'p' && !e.shiftKey) {
       e.preventDefault();
-      goToScope();
+      quickOpen();
     }
   });
   window.addEventListener('beforeunload', (e) => {
-    if (state.source !== state.saved) {
+    if (docs.some(isDirty)) {
       e.preventDefault();
       e.returnValue = '';
     }
@@ -1269,13 +1850,107 @@ function goToScope() {
     detail: sc.kind === 'main' ? 'top level' : sc.detail, icon: { main: 'entry', fn: 'call', method: 'call', type: 'type', enum: 'type', test: 'test' }[sc.kind],
     run: () => openScope(sc.id),
   }));
-  openPalette({ placeholder: 'Go to function, type or test…', items });
+  openPalette({ placeholder: 'Go to a function, type or test in this file…', items });
 }
 
 // ---- start ----
 
+// ---- sidebar views ----
+
+const files = new FilesView($('files-body'), {
+  api,
+  prefs,
+  savePrefs,
+  actions: {
+    open: (rel, { focus = false } = {}) => openFile(rel, { focus }),
+    run: async (rel) => {
+      const doc = await openFile(rel);
+      if (doc) run();
+    },
+    renamed: (from, to) => {
+      for (const d of docs) {
+        if (!d.path) continue;
+        if (samePath(d.path, from) || d.path.startsWith(from + SEP())) {
+          d.path = to + d.path.slice(from.length);
+          d.name = baseName(d.path);
+          d.kind = d.name.endsWith('.anvil') ? 'anvil' : 'text';
+          if (d === state.doc) {
+            code.setLanguage(d.kind === 'anvil' ? 'anvil' : 'text');
+            applyLayout();
+            analyze();
+          }
+        }
+      }
+      updateTitle();
+      saveSession();
+    },
+    removed: (abs) => {
+      for (const d of docs) if (d.path && (samePath(d.path, abs) || d.path.startsWith(abs + SEP()))) d.missing = true;
+      renderTabs();
+    },
+    search: (dir) => {
+      showSide('search');
+      if (sideViews.search && sideViews.search.within) sideViews.search.within(dir);
+    },
+    abs: (rel) => absPath(rel),
+  },
+});
+
+// views add themselves here: {shown(focus)}
+const sideViews = {
+  files: { shown: (focus) => focus && files.list.focus() },
+  outline: { shown: () => {} },
+};
+
+// other parts of the IDE follow these events
+const listeners = { doc: [], files: [], saved: [], workspace: [] };
+function onDocShown(doc) {
+  for (const fn of listeners.doc) fn(doc);
+}
+function onFilesChanged(paths) {
+  for (const fn of listeners.files) fn(paths);
+}
+function onSaved(doc) {
+  for (const fn of listeners.saved) fn(doc);
+}
+function onWorkspace(info) {
+  for (const fn of listeners.workspace) fn(info);
+}
+
+function renderNoEditor() {
+  const keys = [
+    ['New file', 'Alt+N', newFile],
+    ['Open a file in this folder', 'Ctrl+P', quickOpen],
+    ['Open…', 'Ctrl+O', openDialogFiles],
+    ['Open folder…', '', openFolderDialog],
+    ['Find in files', 'Ctrl+Shift+F', () => showSide('search')],
+  ];
+  $('no-editor').replaceChildren(h('div.no-editor-box',
+    h('div.brand-mark', document.querySelector('.brand svg').cloneNode(true)),
+    h('div.no-editor-keys', ...keys.flatMap(([label, k, fn]) => [h('button', { onclick: fn }, label), k ? h('kbd', keyLabel(k)) : h('span')]))));
+}
+
+function setupViews() {
+  for (const b of document.querySelectorAll('.act-btn[data-side]')) {
+    b.prepend(icon({ files: 'files', search: 'search', git: 'git', debug: 'bug', tests: 'test', outline: 'list' }[b.dataset.side]));
+    b.addEventListener('click', () => showSide(b.dataset.side, { toggle: true }));
+  }
+  $('btn-settings').prepend(icon('gear'));
+  const btn = (id, name, fn) => {
+    $(id).prepend(icon(name));
+    $(id).addEventListener('click', fn);
+  };
+  btn('files-new', 'file-plus', () => files.startNew(undefined, false));
+  btn('files-new-folder', 'folder-plus', () => files.startNew(undefined, true));
+  btn('files-refresh', 'refresh', () => files.refresh());
+  btn('files-collapse', 'collapse', () => files.collapseAll());
+  btn('files-open-folder', 'folder-open', openFolderDialog);
+  renderNoEditor();
+}
+
 async function start() {
   setupChrome();
+  setupViews();
   setupKeys();
   let initial = null;
   try {
@@ -1289,14 +1964,20 @@ async function start() {
   if (config.exitWhenClosed) new EventSource(`/api/alive?token=${encodeURIComponent(config.token)}`);
   if (layout.agents) agents.show();
   updates.start();
-  if (initial && initial.file && initial.source !== null) load({ path: initial.file, source: initial.source });
-  else if (initial && initial.examples.some((e) => e.name === 'shop')) await openExample('shop');
-  else load({ path: null, name: 'untitled.anvil', source: '-- untitled.anvil\n\nprint("Hello from Anvil!")\n' });
-  graph.host.focus({ preventScroll: true });
+  if (initial && initial.workspace) {
+    await setWorkspace(initial.workspace);
+    watchDisk();
+  }
+  const restored = initial && initial.workspace ? await restoreSession() : false;
+  if (initial && initial.file && initial.source !== null) await openFile(initial.file, { focus: false });
+  else if (!restored && initial && initial.examples.some((e) => e.name === 'shop')) await openExample('shop');
+  else if (!restored) activate(EMPTY);
+  if (state.doc.kind === 'anvil' && layout.graph) graph.host.focus({ preventScroll: true });
+  else focusEditor();
 }
 
 // for the desktop apps: whether closing would lose work, and opening a file from the system
-window.anvilUnsaved = () => state.source !== state.saved;
+window.anvilUnsaved = () => docs.some(isDirty);
 window.anvilOpenPath = (path) => openPath(path);
 
 start();

@@ -1,0 +1,5 @@
+-- a runtime error inside a used file names that file and line
+use "lib/fails.anvil"
+
+print(check_positive(3))
+print(check_positive(-1))

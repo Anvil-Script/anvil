@@ -1,0 +1,4 @@
+-- a type error inside a used file is reported in that file
+use "lib/wrong.anvil"
+
+print(twice(2))

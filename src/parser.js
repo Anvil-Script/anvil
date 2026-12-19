@@ -298,15 +298,18 @@ class Parser {
       // destructuring: let (a, b) = pair
       this.next();
       const names = [];
+      const nameSpans = [];
       while (!this.atOp(')')) {
-        names.push(this.expectName('a variable name').v);
+        const n = this.expectName('a variable name');
+        names.push(n.v);
+        nameSpans.push({ start: n.s, end: n.e });
         if (!this.eatOp(',')) break;
       }
       this.expectOp(')', 'to close the names');
       if (names.length < 2) this.fail('destructuring needs at least two names', start);
       this.expectOp('=', 'after the names');
       const value = this.expr();
-      return this.endStatement(this.node('Let', start, { mutable, name: null, names, annot: null, value }));
+      return this.endStatement(this.node('Let', start, { mutable, name: null, names, nameSpans, annot: null, value }));
     }
     const name = this.expectName('a variable name');
     let annot = null;
@@ -564,23 +567,33 @@ class Parser {
   forStmt() {
     const start = this.next();
     const vars = [];
+    // where each name is written, for go to definition and rename
+    const varSpans = [];
+    const patternSpans = [];
     let pattern = null;
     const names = () => {
       this.expectOp('(');
       const out = [];
       while (!this.atOp(')')) {
-        out.push(this.expectName('a name').v);
+        const n = this.expectName('a name');
+        out.push(n.v);
+        patternSpans.push({ start: n.s, end: n.e });
         if (!this.eatOp(',')) break;
       }
       this.expectOp(')', 'to close the names');
       return out;
     };
+    const loopVar = (what) => {
+      const n = this.expectName(what);
+      vars.push(n.v);
+      varSpans.push({ start: n.s, end: n.e });
+    };
     if (this.atOp('(')) pattern = names();
     else {
-      vars.push(this.expectName('a loop variable').v);
+      loopVar('a loop variable');
       if (this.eatOp(',')) {
         if (this.atOp('(')) pattern = names();
-        else vars.push(this.expectName('a second loop variable').v);
+        else loopVar('a second loop variable');
       }
     }
     if (!this.atKw('in')) {
@@ -592,7 +605,7 @@ class Parser {
     this.loops++;
     const body = this.block('after the loop header');
     this.loops--;
-    return this.node('For', start, { vars, pattern, iter, body });
+    return this.node('For', start, { vars, varSpans, pattern, patternSpans: pattern ? patternSpans : null, iter, body });
   }
 
   whileStmt() {
@@ -829,21 +842,26 @@ class Parser {
   lambda() {
     const start = this.peek();
     const params = [];
+    const paramSpans = [];
     const types = [];
     if (this.eatOp('(')) {
       while (!this.atOp(')')) {
-        params.push(this.expectName('a parameter name').v);
+        const n = this.expectName('a parameter name');
+        params.push(n.v);
+        paramSpans.push({ start: n.s, end: n.e });
         types.push(this.eatOp(':') ? this.type() : null);
         if (!this.eatOp(',')) break;
       }
       this.expectOp(')');
     } else {
-      params.push(this.next().v);
+      const n = this.next();
+      params.push(n.v);
+      paramSpans.push({ start: n.s, end: n.e });
       types.push(null);
     }
     this.expectOp('=>');
     const body = this.expr();
-    return this.node('Lambda', start, types.some(Boolean) ? { params, paramTypes: types, body } : { params, body });
+    return this.node('Lambda', start, types.some(Boolean) ? { params, paramSpans, paramTypes: types, body } : { params, paramSpans, body });
   }
 
   ifExpr() {
