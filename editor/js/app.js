@@ -987,6 +987,7 @@ function activate(doc, { focus = false } = {}) {
     graph.applyView();
   }
   files.setActive(relPath(doc.path));
+  updateRunButton();
   code.setMarks('occ', null);
   code.setBand(pausedAt && samePath(pausedAt.path, mainPath(doc)) ? pausedAt.line : 0, 'paused');
   if (find.visible) find.update(false);
@@ -1717,8 +1718,103 @@ function setRunStatus(text, cls = '') {
 }
 
 function setRunning(on) {
-  $('btn-run').hidden = on;
+  $('btn-run').closest('.run-split').hidden = on;
   $('btn-stop').hidden = !on;
+}
+
+// ---- run options, kept for each file ----
+
+const RUN_DEFAULTS = { args: '', input: '', mode: 'normal', stats: false };
+function runOptionsFor(doc) {
+  return { ...RUN_DEFAULTS, ...((prefs.runOptions || {})[mainPath(doc)] || {}) };
+}
+function setRunOptions(doc, opts) {
+  prefs.runOptions = { ...(prefs.runOptions || {}), [mainPath(doc)]: opts };
+  savePrefs();
+  updateRunButton();
+}
+function updateRunButton() {
+  const opts = runOptionsFor(state.doc);
+  $('run-label').textContent = opts.mode === 'normal' ? 'Run' : opts.mode === 'release' ? 'Run release' : 'Run unchecked';
+}
+
+/** command-line words: spaces separate them, quotes keep spaces in */
+function parseArgs(text) {
+  const out = [];
+  let cur = '';
+  let quote = null;
+  let started = false;
+  for (const ch of String(text || '')) {
+    if (quote) {
+      if (ch === quote) quote = null;
+      else cur += ch;
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+      started = true;
+    } else if (/\s/.test(ch)) {
+      if (cur || started) out.push(cur);
+      cur = '';
+      started = false;
+    } else cur += ch;
+  }
+  if (cur || started) out.push(cur);
+  return out;
+}
+
+const mb = (bytes) => (bytes >= 10 * 1024 * 1024 ? `${Math.round(bytes / 1048576)} MB` : `${(bytes / 1048576).toFixed(1)} MB`);
+function statsText(stats) {
+  if (!stats) return '';
+  const cpu = stats.cpu < 1 ? `${Math.round(stats.cpu * 1000)} ms` : `${stats.cpu.toFixed(2)} s`;
+  return ` · ${cpu} CPU · ${mb(stats.peak)} memory at most${stats.heap ? ` (${mb(stats.heap)} of it collected heap)` : ''}`;
+}
+
+function openRunOptions({ thenRun = false } = {}) {
+  if (state.doc.kind !== 'anvil') return toast('Open an .anvil file first', 'error');
+  const doc = state.doc;
+  const opts = runOptionsFor(doc);
+  openDialog(`Run options · ${doc.name}`, (body, foot, close) => {
+    const args = h('input.text-input', { value: opts.args, spellcheck: false, placeholder: 'input.txt --verbose "two words"' });
+    const input = h('input.text-input', { value: opts.input, spellcheck: false, placeholder: 'data/input.txt (empty: type input in the Output panel)' });
+    const mode = h('select.text-input', ...[
+      ['normal', 'Normal: every check on'],
+      ['release', 'Release: optimized for this computer, no overflow checks'],
+      ['unchecked', 'Unchecked: no checks at all (only for tested code)'],
+    ].map(([v, label]) => h('option', { value: v, selected: opts.mode === v }, label)));
+    const stats = h('input', { type: 'checkbox', checked: opts.stats });
+    const field = (label, el, help) => h('label.run-field', h('span.run-label', label), el, help ? h('span.setting-help', help) : null);
+    body.append(h('div.run-options',
+      field('Arguments', args, 'What args() returns; quotes keep spaces in one argument'),
+      field('Input from a file', input, 'Read by prompt() and input_lines(); relative paths start in the project folder'),
+      field('Build', mode, null),
+      h('label.setting', stats, h('span', h('span.setting-label', 'Show time and memory'), h('span.setting-help', 'CPU time and the most memory the program used, after it ends')))));
+    const save = () => {
+      setRunOptions(doc, { args: args.value, input: input.value.trim(), mode: mode.value, stats: stats.checked });
+      close();
+    };
+    foot.append(h('button.btn', { onclick: () => { args.value = ''; input.value = ''; mode.value = 'normal'; stats.checked = false; } }, 'Reset'), h('div.grow'),
+      h('button.btn', { onclick: save }, 'Save'),
+      h('button.btn.btn-primary', { onclick: () => { save(); if (state.doc === doc) run(); } }, icon('play'), 'Save and run'));
+    setTimeout(() => (thenRun ? null : args.focus()), 0);
+  }, { width: '560px' });
+}
+
+function runMenu() {
+  const r = $('btn-run-more').getBoundingClientRect();
+  const opts = runOptionsFor(state.doc);
+  const anvil = state.doc.kind === 'anvil';
+  const pick = (mode) => () => setRunOptions(state.doc, { ...opts, mode });
+  openMenu(r.right - 260, r.bottom + 4, [
+    { label: 'Run', icon: 'play', keys: 'Ctrl+Enter', disabled: !anvil, run },
+    { label: 'Start debugging', icon: 'bug', keys: 'F5', disabled: !anvil, run: () => debug.start() },
+    { label: 'Run all tests', icon: 'test', run: () => { showSide('tests'); testsView.runAll(); } },
+    'sep',
+    { label: 'Normal build', icon: opts.mode === 'normal' ? 'check' : null, disabled: !anvil, run: pick('normal') },
+    { label: 'Release build', icon: opts.mode === 'release' ? 'check' : null, disabled: !anvil, run: pick('release') },
+    { label: 'Unchecked build', icon: opts.mode === 'unchecked' ? 'check' : null, disabled: !anvil, run: pick('unchecked') },
+    { label: 'Show time and memory', icon: opts.stats ? 'check' : null, disabled: !anvil, run: () => setRunOptions(state.doc, { ...opts, stats: !opts.stats }) },
+    'sep',
+    { label: 'Run options…', icon: 'sliders', disabled: !anvil, run: () => openRunOptions() },
+  ]);
 }
 
 async function run() {
@@ -1729,11 +1825,12 @@ async function run() {
   if (settings.saveBeforeRun) for (const d of docs) if (d !== state.doc && d.path && isDirty(d)) await save({ doc: d, quiet: true });
   showPanel('output');
   consoleView.begin(state.name);
-  setRunStatus('Building…');
+  const opts = runOptionsFor(state.doc);
+  setRunStatus(opts.mode === 'normal' ? 'Building…' : `Building (${opts.mode})…`);
   setRunning(true);
   let res;
   try {
-    res = await api('/api/run', { source: state.source, path: state.path });
+    res = await api('/api/run', { source: state.source, path: state.path, args: parseArgs(opts.args), input: opts.input ? absPath(opts.input) : null, mode: opts.mode, stats: opts.stats });
   } catch (error) {
     consoleView.note(error.message, 'fail');
     setRunStatus('Failed', 'fail');
@@ -1759,7 +1856,7 @@ async function run() {
     return;
   }
   setRunStatus(res.build.cached ? 'Running' : `Built in ${res.build.ms} ms · running`);
-  const runInfo = { id: res.id, controller: new AbortController() };
+  const runInfo = { id: res.id, controller: new AbortController(), typed: res.typed !== false, stats: null };
   state.run = runInfo;
   try {
     const stream = await fetch(`/api/run/${res.id}/events`, { headers: { 'x-anvil-token': config.token }, signal: runInfo.controller.signal });
@@ -1796,7 +1893,11 @@ function handleEvent(ev, runInfo) {
       consoleView.write(ev.data, true);
       break;
     case 'ask':
-      consoleView.ask();
+      // input from a file needs no typing
+      if (runInfo.typed) consoleView.ask();
+      break;
+    case 'stats':
+      runInfo.stats = ev;
       break;
     case 'crash':
       runInfo.crashLine = ev.line;
@@ -1811,10 +1912,10 @@ function handleEvent(ev, runInfo) {
         consoleView.note(`Stopped after ${secs}`, '');
         setRunStatus('Stopped');
       } else if (ev.code === 0) {
-        consoleView.note(`Finished in ${secs}`, 'ok');
+        consoleView.note(`Finished in ${secs}${statsText(runInfo.stats)}`, 'ok');
         setRunStatus(`Finished in ${secs}`, 'ok');
       } else {
-        consoleView.note(`Exited with code ${ev.code} after ${secs}`, 'fail');
+        consoleView.note(`Exited with code ${ev.code} after ${secs}${statsText(runInfo.stats)}`, 'fail');
         setRunStatus(`Exit code ${ev.code}`, 'fail');
         if (runInfo.crashLine) revealLine(runInfo.crashLine);
       }
@@ -2009,6 +2110,8 @@ function setupChrome() {
   setIcon('btn-fit', 'fit');
   setIcon('btn-clear', 'clear');
   $('btn-run').querySelector('.btn-icon').append(icon('play'));
+  $('btn-run-more').append(icon('chevron-down'));
+  $('btn-run-more').addEventListener('click', runMenu);
   $('btn-stop').querySelector('.btn-icon').append(icon('stop'));
   $('tog-graph').prepend(icon('graph'));
   $('tog-code').prepend(icon('code'));
@@ -2278,6 +2381,7 @@ function commandList() {
     cmd('Code', 'Go to a function, type or test…', goToScope, { keys: 'Ctrl+Shift+O', when: anvil }),
     cmd('Code', 'Add a node', () => openNodePalette(), { keys: 'Space', icon: 'plus', when: anvil }),
     cmd('Run', 'Run', run, { keys: 'Ctrl+Enter', icon: 'play', when: anvil }),
+    cmd('Run', 'Run options…', () => openRunOptions(), { icon: 'sliders', when: anvil }),
     cmd('Run', 'Stop', stop, { icon: 'stop', when: !!state.run || debug.active }),
     cmd('Run', 'Start debugging', () => debug.start(), { keys: 'F5', icon: 'bug', when: anvil && !debug.active }),
     cmd('Run', 'Run all tests', () => { showSide('tests'); testsView.runAll(); }, { icon: 'test' }),
@@ -2604,7 +2708,7 @@ const debug = new Debugger($('debug-body'), {
     }
     showPanel('output');
     const lines = loaded.src.split('\n');
-    return { name: state.name, main, src: loaded.src, files: loaded.files, program: loaded.program, lines, lineCount: lines.length };
+    return { name: state.name, main, src: loaded.src, files: loaded.files, program: loaded.program, lines, lineCount: lines.length, args: parseArgs(runOptionsFor(state.doc).args) };
   },
   fileOfLine: (job, line) => {
     let f = job.files[0];

@@ -8,7 +8,7 @@ import http from 'node:http';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { StringDecoder } from 'node:string_decoder';
-import { readFileSync, writeFileSync, existsSync, statSync, readdirSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, statSync, readdirSync, mkdirSync, createReadStream } from 'node:fs';
 import { join, resolve, dirname, basename, extname, sep } from 'node:path';
 import { homedir } from 'node:os';
 import { compile, VERSION } from './compiler.js';
@@ -205,14 +205,22 @@ export async function startEditor({ file = null, folder = null, open = true, por
     const t0 = Date.now();
     let built;
     try {
-      built = buildC(result.c, { cdeps: result.ir.cdeps });
+      // run options: a release build drops overflow checks, unchecked drops every check
+      const mode = body.mode === 'release' || body.mode === 'unchecked' ? body.mode : 'normal';
+      built = buildC(result.c, { cdeps: result.ir.cdeps, fast: mode !== 'normal', unchecked: mode === 'unchecked' });
     } catch (error) {
       return { ok: false, error: error.message };
     }
     const id = randomBytes(8).toString('hex');
-    const child = spawn(built.path, [], {
+    const args = Array.isArray(body.args) ? body.args.map(String) : [];
+    let input = null;
+    if (body.input) {
+      input = workspace.path(body.input, { inside: false });
+      if (!existsSync(input) || !statSync(input).isFile()) return { ok: false, error: `the input file does not exist: ${input}` };
+    }
+    const child = spawn(built.path, args, {
       cwd: path ? dirname(path) : process.cwd(),
-      env: { ...process.env, ANVIL_EDITOR: '1', TERM: 'xterm-256color', COLUMNS: '100', LINES: '40', NO_COLOR: '' },
+      env: { ...process.env, ANVIL_EDITOR: '1', TERM: 'xterm-256color', COLUMNS: '100', LINES: '40', NO_COLOR: '', ...(body.stats ? { ANVIL_STATS: '1' } : {}) },
       stdio: ['pipe', 'pipe', 'pipe'],
       windowsHide: true,
     });
@@ -242,10 +250,11 @@ export async function startEditor({ file = null, folder = null, open = true, por
       errBuffer += errDecoder.write(chunk);
       // markers from the runtime: \x1b]anvil;ask\x07 and \x1b]anvil;crash;LINE\x07
       let match;
-      const marker = /\x1b\]anvil;(ask|crash;(\d+))\x07/;
+      const marker = /\x1b\]anvil;(ask|crash;(\d+)|stats;(\d+);(\d+);([\d.]+))\x07/;
       while ((match = marker.exec(errBuffer))) {
         if (match.index > 0) emit({ type: 'err', data: errBuffer.slice(0, match.index) });
         if (match[1] === 'ask') emit({ type: 'ask' });
+        else if (match[1].startsWith('stats')) emit({ type: 'stats', peak: Number(match[3]), heap: Number(match[4]), cpu: Number(match[5]) });
         else emit({ type: 'crash', line: Number(match[2]) });
         errBuffer = errBuffer.slice(match.index + match[0].length);
       }
@@ -265,7 +274,9 @@ export async function startEditor({ file = null, folder = null, open = true, por
       setTimeout(() => runs.delete(id), 60_000);
     });
     child.stdin.on('error', () => {});
-    return { ok: true, id, build: { cached: built.cached, ms: Date.now() - t0 } };
+    // input from a file instead of typed lines
+    if (input) createReadStream(input).on('error', () => child.stdin.end()).pipe(child.stdin);
+    return { ok: true, id, build: { cached: built.cached, ms: Date.now() - t0 }, typed: !input };
   };
 
   const api = async (req, res, url) => {

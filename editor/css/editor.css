@@ -1048,3 +1048,15 @@ span.tree-chevron { display: inline-block; }
 .term-tab.exited span { text-decoration: line-through; color: var(--fg-3); }
 .term-tab svg.icon { width: 13px; height: 13px; }
 .term-actions { display: flex; gap: 2px; padding: 4px 6px; border-top: 1px solid var(--line); }
+
+/* ---- run options ---- */
+
+.run-split { display: inline-flex; }
+.run-split #btn-run { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.run-split .run-more { padding: 0 6px; border-top-left-radius: 0; border-bottom-left-radius: 0; border-left-color: rgba(255, 255, 255, 0.25); }
+.run-split .run-more svg.icon { width: 14px; height: 14px; }
+.run-options { display: grid; gap: 14px; padding: 14px 16px; }
+.run-field { display: grid; gap: 5px; }
+.run-label { color: var(--fg-1); font-size: 12px; font-weight: 500; }
+.run-field .text-input { width: 100%; }
+select.text-input { height: 30px; font-family: var(--font-ui); }

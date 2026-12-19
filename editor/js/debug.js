@@ -55,7 +55,7 @@ export class Debugger {
       con.note(`The debugger could not start: ${e.message || 'module workers are not supported here'}`, 'fail');
       this.finish();
     };
-    this.worker.postMessage({ type: 'start', token: this.ide.token, src: job.src, file: job.name, files: job.files, program: job.program, lines: job.lines, breakpoints: this.bps, control: this.control, data: this.data, args: [], stopAtStart });
+    this.worker.postMessage({ type: 'start', token: this.ide.token, src: job.src, file: job.name, files: job.files, program: job.program, lines: job.lines, breakpoints: this.bps, control: this.control, data: this.data, args: job.args || [], stopAtStart });
     this.ide.onState(true);
     this.render();
   }

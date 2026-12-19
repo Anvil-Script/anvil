@@ -35,7 +35,10 @@
       <button class="icon-btn" id="btn-layout" data-tip="Layout and panels"></button>
       <div class="tb-sep"></div>
       <button class="icon-btn" id="btn-format" data-tip="Format document" data-keys="Shift+Alt+F"></button>
-      <button class="btn btn-primary" id="btn-run" data-tip="Run" data-keys="Ctrl+Enter"><span class="btn-icon"></span><span>Run</span></button>
+      <div class="run-split">
+        <button class="btn btn-primary" id="btn-run" data-tip="Run" data-keys="Ctrl+Enter"><span class="btn-icon"></span><span id="run-label">Run</span></button>
+        <button class="btn btn-primary run-more" id="btn-run-more" data-tip="Run options and debugging" aria-label="Run options and debugging"></button>
+      </div>
       <button class="btn" id="btn-stop" data-tip="Stop" hidden><span class="btn-icon"></span><span>Stop</span></button>
     </div>
   </header>
