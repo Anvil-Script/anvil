@@ -25,6 +25,7 @@ import { FindBar } from './find.js';
 import { GitView, lineChanges } from './git.js';
 import { Debugger } from './debug.js';
 import { TestsView } from './tests.js';
+import { TerminalPanel } from './terminal.js';
 import { prune, show } from '/src/types.js';
 
 const config = window.ANVIL_CONFIG || { token: '', version: '?' };
@@ -1951,6 +1952,7 @@ window.addEventListener('resize', () => {
 });
 
 function showPanel(which) {
+  if (which === 'terminal') setTimeout(() => terminalPanel.shown(), 0);
   const panel = $('panel');
   panel.classList.remove('collapsed');
   for (const t of document.querySelectorAll('.panel-tab')) t.setAttribute('aria-selected', String(t.dataset.panel === which));
@@ -2076,6 +2078,17 @@ function setupKeys() {
   document.addEventListener('keydown', (e) => {
     const k = e.key.toLowerCase();
     const mod = e.ctrlKey || e.metaKey;
+    // Ctrl+` shows or hides the terminal; Ctrl+Shift+` opens another
+    if (e.ctrlKey && (e.code === 'Backquote' || e.key === '`')) {
+      e.preventDefault();
+      if (e.shiftKey) {
+        showPanel('terminal');
+        setTimeout(() => terminalPanel.create(), 0);
+      } else toggleTerminal();
+      return;
+    }
+    // inside a terminal every other key belongs to the shell
+    if (document.activeElement && document.activeElement.closest && document.activeElement.closest('.term-panel')) return;
     const inCodeView = document.activeElement === code.input;
     // names: only from the code view, so F2 in the file tree still renames a file
     if (inCodeView && !mod && !e.altKey) {
@@ -2274,6 +2287,8 @@ function commandList() {
     cmd('Run', 'Step out', () => debug.stepOut(), { keys: 'Shift+F11', icon: 'step-out', when: debug.active }),
     cmd('Run', 'Toggle a breakpoint on this line', () => toggleBreakpoint(mainPath(state.doc), lineOf(code.input.selectionStart)), { keys: 'F9', when: anvil }),
     cmd('Run', 'Clear the output', () => consoleView.clear(), { icon: 'clear' }),
+    cmd('View', 'Terminal', toggleTerminal, { keys: 'Ctrl+`', icon: 'terminal' }),
+    cmd('View', 'New terminal', () => { showPanel('terminal'); setTimeout(() => terminalPanel.create(), 0); }, { keys: 'Ctrl+Shift+`', icon: 'terminal' }),
     cmd('View', 'Files', () => showSide('files'), { keys: 'Ctrl+Shift+E', icon: 'files' }),
     cmd('View', 'Search', () => showSide('search'), { keys: 'Ctrl+Shift+F', icon: 'search' }),
     cmd('View', 'Source control', () => showSide('git'), { keys: 'Ctrl+Shift+G', icon: 'git' }),
@@ -2292,6 +2307,17 @@ function commandList() {
     cmd('Anvil IDE', 'Settings', openSettings, { keys: 'Ctrl+,', icon: 'gear' }),
     cmd('Anvil IDE', 'Check for updates…', () => updates.open(true)),
   ].filter(Boolean);
+}
+
+function toggleTerminal() {
+  const showing = prefs.panelTab === 'terminal' && !$('panel').classList.contains('collapsed');
+  if (showing) {
+    togglePanel();
+    focusEditor();
+  } else {
+    showPanel('terminal');
+    setTimeout(() => terminalPanel.focus(), 50);
+  }
 }
 
 function openCommandPalette() {
@@ -2600,6 +2626,14 @@ const debug = new Debugger($('debug-body'), {
     setRunning(on);
     setRunStatus(on ? 'Debugging' : '');
   },
+});
+
+// ---- the terminal ----
+
+const terminalPanel = new TerminalPanel($('panel-terminal'), {
+  api,
+  token: config.token,
+  visible: () => prefs.panelTab === 'terminal' && !$('panel').classList.contains('collapsed'),
 });
 
 // ---- tests ----

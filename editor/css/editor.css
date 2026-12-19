@@ -1031,3 +1031,20 @@ span.tree-chevron { display: inline-block; }
   background: var(--danger-bg); color: var(--fg-0); font: 11.5px var(--font-code); text-align: left; cursor: pointer; white-space: normal;
 }
 .test-output { margin: 0; padding: 12px 16px; max-height: 60vh; overflow: auto; background: var(--bg-0); color: var(--fg-1); font: 12px/1.5 var(--font-code); white-space: pre-wrap; }
+
+/* ---- terminal ---- */
+
+.panel-body.panel-terminal { overflow: hidden; }
+.term-panel { display: flex; height: 100%; min-height: 0; }
+.term-view { position: relative; flex: 1; min-width: 0; padding: 4px 0 0 10px; background: #1b1d22; }
+.term-host { position: absolute; inset: 4px 0 0 10px; }
+.term-host .xterm { height: 100%; }
+.term-host .xterm-viewport { background: transparent !important; }
+.term-side { display: flex; flex-direction: column; flex: none; width: 150px; border-left: 1px solid var(--line); background: var(--bg-1); }
+.term-tabs { flex: 1; overflow: auto; padding: 4px 0; }
+.term-tab { display: flex; align-items: center; gap: 6px; width: 100%; height: 24px; padding: 0 10px; border: 0; background: transparent; color: var(--fg-2); font-size: 12px; cursor: pointer; text-align: left; white-space: nowrap; }
+.term-tab:hover { color: var(--fg-0); background: var(--bg-3); }
+.term-tab.active { color: var(--fg-0); background: var(--accent-bg); }
+.term-tab.exited span { text-decoration: line-through; color: var(--fg-3); }
+.term-tab svg.icon { width: 13px; height: 13px; }
+.term-actions { display: flex; gap: 2px; padding: 4px 6px; border-top: 1px solid var(--line); }
